@@ -145,6 +145,18 @@ impl Platform for DesktopPlatform {
         {
             return Err("unsupported mirror session on PC".into());
         }
+        // An extended display needs a monitor to extend onto: a spare or virtual
+        // one. Say so now, rather than ending the other computer's window with
+        // no reason.
+        #[cfg(windows)]
+        if options.extended_display && !win::virtual_display::is_available() {
+            let reason = i18n::tr!(
+                "PcSharing",
+                "This computer has no spare or virtual display to extend onto. Connect a second display or install an Indirect Display Driver."
+            );
+            bridge::app::show_message(reason.clone());
+            return Err(reason);
+        }
         pc_mirror::start(*peer, options.clone());
         Ok(())
     }
