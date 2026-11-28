@@ -19,6 +19,11 @@ change things that need a step from you, and its notes say so.
 
 ### Fixed
 
+- **Sharper remote control of another computer.** Its screen now comes at its
+  own resolution (up to 4K) instead of at most 1920 pixels, with a higher
+  bitrate, and common screen sizes such as 1920×1080 are no longer rescaled
+  (which blurred text). After a slow moment on the network the picture gets
+  sharp again within seconds instead of minutes.
 - **NSIS PATH refresh in GitHub Actions.** Fixed the Windows ARM64 build by
   refreshing the PATH after installing NSIS via Chocolatey, ensuring makensis
   is found in subsequent build steps.
