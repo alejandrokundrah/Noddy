@@ -97,6 +97,16 @@ Both work between computers; a phone gets text and pictures from the clipboard.
 Dragging a file with the mouse button held across the edge isn't supported yet:
 copy it first.
 
+### Making Mesh Crossing Deliberate
+
+In **Settings › Mesh** (Windows):
+
+- **Hold a key to cross.** Pick Ctrl, Alt or Shift and the pointer only moves to
+  the next computer while you hold that key. Moving back is never held up.
+- **Ctrl+Alt+L** locks the cursor to this screen, so it can't cross at all, and
+  unlocks it. Locking isn't remembered after Noddy restarts.
+- **Ctrl+Alt+M** brings the pointer back from anywhere, whatever else is set.
+
 ### Dragging a Window to the Next Computer (Mesh)
 
 With Mesh on, drag a window by its title bar against a screen edge that has a

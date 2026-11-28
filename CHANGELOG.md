@@ -21,6 +21,10 @@ change things that need a step from you, and its notes say so.
   computer in Settings › Devices, on both computers. It's the only place a
   computer may change another's files, and deleted files don't sync.
 
+- **Mesh: hold a key to cross, and a cursor lock.** Choose Ctrl, Alt or Shift in
+  Settings › Mesh and the pointer only crosses to the next computer while you
+  hold it. Ctrl+Alt+L locks the cursor to this screen and unlocks it.
+
 ### Fixed
 
 - **Another computer's sound plays at full volume.** Its sound used to come

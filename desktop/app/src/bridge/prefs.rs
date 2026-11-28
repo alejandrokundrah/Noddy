@@ -1124,6 +1124,7 @@ impl qobject::Preferences {
             share_pc_photos: p.share_pc_photos,
             mesh_enabled: crate::settings::mesh_enabled(),
             mesh_layout: crate::settings::mesh_layout(),
+            mesh_cross_key: crate::mesh::cross_key().name().to_owned(),
             away_mode: p.away_mode,
             walkthrough_completed: p.walkthrough_completed,
             walkthrough_step: p.walkthrough_step.clamp(0, 6) as u8,
