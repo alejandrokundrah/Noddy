@@ -16,6 +16,10 @@ change things that need a step from you, and its notes say so.
   there, showing the one here, and its mouse and keyboard work back on this
   computer. Windows PCs share windows this way (they need Noddy sharing on for
   each other, as for opening app windows).
+- **NoddyDesk Drive.** Keep one folder, `NoddyDrive`, the same on computers you've
+  paired, with no cloud. Turn on **Drive: keep one folder in sync** for the other
+  computer in Settings › Devices, on both computers. It's the only place a
+  computer may change another's files, and deleted files don't sync.
 
 ### Fixed
 
