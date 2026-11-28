@@ -20,6 +20,9 @@ change things that need a step from you, and its notes say so.
   paired, with no cloud. Turn on **Drive: keep one folder in sync** for the other
   computer in Settings › Devices, on both computers. It's the only place a
   computer may change another's files, and deleted files don't sync.
+- **Media keys and side buttons cross with Mesh.** Play/pause, next, previous,
+  stop and volume keys, and a mouse's Back and Forward buttons, work on the
+  computer your pointer is on.
 
 - **Mesh: hold a key to cross, and a cursor lock.** Choose Ctrl, Alt or Shift in
   Settings › Mesh and the pointer only crosses to the next computer while you

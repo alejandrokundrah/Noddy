@@ -57,7 +57,10 @@ Input =
   and size, so it is exact on any monitor layout and at any display scale.
 - **`keyev`** is a physical key going down or up. `code` is the DOM
   `KeyboardEvent.code` name (`KeyA`, `Digit1`, `ArrowLeft`, `ControlLeft`,
-  `Numpad5`, `IntlBackslash`, `F13`, ...), at most 32 ASCII bytes. Sending the
+  `Numpad5`, `IntlBackslash`, `F13`, `MediaPlayPause`, `MediaTrackNext`,
+  `MediaTrackPrevious`, `MediaStop`, `AudioVolumeUp`, `AudioVolumeDown`,
+  `AudioVolumeMute`, `BrowserBack`, `BrowserForward`, `BrowserRefresh`, ...),
+  at most 32 ASCII bytes. Sending the
   physical key means the host's keyboard layout applies, as if typed there.
   A `down` for a key already held is an auto-repeat. Text from input methods or
   dead keys uses `text` instead. Sent on the control stream as `remote.input`.

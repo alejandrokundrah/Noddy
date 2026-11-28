@@ -540,6 +540,16 @@ fn vk_to_dom(vk: u32, extended: bool) -> Option<&'static str> {
         0xA3 => "ControlRight",
         0xA4 => "AltLeft",
         0xA5 => "AltRight",
+        0xA6 => "BrowserBack",
+        0xA7 => "BrowserForward",
+        0xA8 => "BrowserRefresh",
+        0xAD => "AudioVolumeMute",
+        0xAE => "AudioVolumeDown",
+        0xAF => "AudioVolumeUp",
+        0xB0 => "MediaTrackNext",
+        0xB1 => "MediaTrackPrevious",
+        0xB2 => "MediaStop",
+        0xB3 => "MediaPlayPause",
         0xBA => "Semicolon",
         0xBB => "Equal",
         0xBC => "Comma",
@@ -554,6 +564,16 @@ fn vk_to_dom(vk: u32, extended: bool) -> Option<&'static str> {
         0xE2 => "IntlBackslash",
         _ => return None,
     })
+}
+
+/// The key a mouse side button (`1` the back button, `2` the forward button)
+/// is sent as.
+fn side_button_key(button: u16) -> Option<&'static str> {
+    match button {
+        1 => Some("BrowserBack"),
+        2 => Some("BrowserForward"),
+        _ => None,
+    }
 }
 
 // ── Capturing this computer's mouse and keyboard (Windows) ──────────────────
@@ -579,7 +599,7 @@ mod hook {
                 MSLLHOOKSTRUCT, PostThreadMessageW, SetCursorPos, SetWindowsHookExW, TranslateMessage,
                 UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP,
                 WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_QUIT,
-                WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN,
+                WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN, WM_XBUTTONDOWN, WM_XBUTTONUP,
             },
         },
     };
@@ -822,7 +842,23 @@ mod hook {
                 let (dx, dy) = if message == WM_MOUSEWHEEL { (0.0, -delta) } else { (delta, 0.0) };
                 send(Message::Input(peer, RemoteInput::Scroll { dx, dy }));
             }
-            // The side buttons have no protocol button yet: they do nothing.
+            // The side buttons have no protocol button: they go as the browser
+            // Back and Forward keys, which apps take the same way.
+            WM_XBUTTONDOWN | WM_XBUTTONUP => {
+                let code = super::side_button_key((info.mouseData >> 16) as u16);
+                let down = message == WM_XBUTTONDOWN;
+                if let Some(code) = code {
+                    {
+                        let mut flow = flow();
+                        if down {
+                            flow.keys.insert(code);
+                        } else {
+                            flow.keys.remove(code);
+                        }
+                    }
+                    send(Message::Input(peer, RemoteInput::KeyEv { code: code.to_owned(), down }));
+                }
+            }
             _ => {}
         }
         TAKEN
@@ -969,6 +1005,19 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn media_keys_and_side_buttons_go_over_as_keys_the_other_side_knows() {
+        for vk in [0xA6, 0xA7, 0xA8, 0xAD, 0xAE, 0xAF, 0xB0, 0xB1, 0xB2, 0xB3] {
+            assert!(vk_to_dom(vk, false).is_some(), "{vk:#x}");
+        }
+        assert_eq!(vk_to_dom(0xB3, false), Some("MediaPlayPause"));
+        for button in [1, 2] {
+            let code = side_button_key(button).unwrap();
+            assert!(crate::win::desktop_input::dom_code_to_vk(code).is_some(), "{code}");
+        }
+        assert_eq!(side_button_key(3), None);
     }
 
     #[test]
