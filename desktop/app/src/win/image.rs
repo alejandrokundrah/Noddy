@@ -117,7 +117,8 @@ pub fn encode_jpeg(bitmap: &Bitmap) -> Result<Vec<u8>> {
     if bitmap.width == 0 || bitmap.height == 0 || bitmap.bgra.len() < len {
         return Err(invalid("not a bitmap"));
     }
-    let bgr: Vec<u8> = bitmap.bgra[..len].chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
+    let bgr: Vec<u8> =
+        bitmap.bgra[..len].as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2]]).collect();
     with_com(|| {
         // SAFETY: as in `encode_png`; the source bitmap copies `bgr`, whose
         // stride is three bytes a pixel.

@@ -50,7 +50,8 @@ struct Index {
 
 static INDEX: Mutex<Option<Index>> = Mutex::new(None);
 /// Thumbnails by photo ID, with the file's modified time they were made from.
-static THUMBS: Mutex<Option<HashMap<String, (i64, Vec<u8>)>>> = Mutex::new(None);
+type ThumbCache = HashMap<String, (i64, Vec<u8>)>;
+static THUMBS: Mutex<Option<ThumbCache>> = Mutex::new(None);
 
 /// Forgets the listing and thumbnails (sharing was turned off).
 pub fn forget() {
