@@ -186,6 +186,31 @@ mod imp {
     struct SpeakerEnhancer {
         low_shelf: Biquad,
         high_shelf: Biquad,
+        /// Gain applied before everything else, moving toward `target_gain`
+        /// a little each sample so a change doesn't click.
+        gain: f32,
+        target_gain: f32,
+    }
+
+    /// The most the sound is raised to undo the PC's own volume slider
+    /// (+30 dB): enough for a slider near the bottom, without lifting
+    /// near-silence into hiss.
+    #[cfg(windows)]
+    const MAX_MAKEUP_GAIN: f32 = 31.6;
+    /// How often the PC's volume is read again while streaming.
+    #[cfg(windows)]
+    const VOLUME_CHECK: Duration = Duration::from_millis(250);
+
+    /// The gain that undoes the PC's own volume (`level`, from
+    /// `win::audio::loopback_level`): what plays elsewhere is as loud as what
+    /// apps play, however far this PC's speakers are turned down.
+    #[cfg(windows)]
+    fn makeup_gain(level: Option<f32>) -> f32 {
+        match level {
+            Some(level) if level.is_finite() && level > 0.0 => (1.0 / level).clamp(1.0, MAX_MAKEUP_GAIN),
+            Some(level) if level.is_finite() => MAX_MAKEUP_GAIN,
+            _ => 1.0,
+        }
     }
 
     impl SpeakerEnhancer {
@@ -194,7 +219,22 @@ mod imp {
             Self {
                 low_shelf: Biquad::low_shelf(sr, 155.0, 3.5),
                 high_shelf: Biquad::high_shelf(sr, 3800.0, 1.5),
+                gain: 1.0,
+                target_gain: 1.0,
             }
+        }
+
+        /// Sets the gain to move toward.
+        #[cfg_attr(target_os = "linux", allow(dead_code))]
+        fn set_gain(&mut self, gain: f32) {
+            self.target_gain = if gain.is_finite() { gain.max(0.0) } else { 1.0 };
+        }
+
+        /// The gain for the next sample (about 20 ms to settle at 48 kHz).
+        #[inline]
+        fn next_gain(&mut self) -> f32 {
+            self.gain += (self.target_gain - self.gain) * 0.005;
+            self.gain
         }
 
         #[inline]
@@ -210,8 +250,10 @@ mod imp {
             let frames = floats.len() / channels.max(1);
             let mut out = Vec::with_capacity(frames * 4);
             for frame in floats.chunks_exact(channels.max(1)) {
+                let gain = self.next_gain();
                 let l_in = if frame[0].is_finite() { frame[0] } else { 0.0 };
                 let r_in = if channels > 1 && frame[1].is_finite() { frame[1] } else { l_in };
+                let (l_in, r_in) = (l_in * gain, r_in * gain);
                 let (l1, r1) = self.low_shelf.process_stereo(l_in, r_in);
                 let (l2, r2) = self.high_shelf.process_stereo(l1, r1);
                 let l_i16 = (Self::soft_limit(l2) * 32767.0).round() as i16;
@@ -227,8 +269,10 @@ mod imp {
             let frames = samples.len() / channels.max(1);
             let mut out = Vec::with_capacity(frames * 4);
             for frame in samples.chunks_exact(channels.max(1)) {
+                let gain = self.next_gain();
                 let l_in = (frame[0] as f32) / 32768.0;
                 let r_in = if channels > 1 { (frame[1] as f32) / 32768.0 } else { l_in };
+                let (l_in, r_in) = (l_in * gain, r_in * gain);
                 let (l1, r1) = self.low_shelf.process_stereo(l_in, r_in);
                 let (l2, r2) = self.high_shelf.process_stereo(l1, r1);
                 let l_i16 = (Self::soft_limit(l2) * 32767.0).round() as i16;
@@ -477,6 +521,12 @@ mod imp {
         };
 
         let mut enhancer = SpeakerEnhancer::new(rate);
+        // Loopback hears the sound after this PC's volume slider: undo it, so the
+        // other device plays it at full level and its own volume decides.
+        let mut volume_checked = std::time::Instant::now();
+        let start_gain = makeup_gain(crate::win::audio::loopback_level());
+        enhancer.set_gain(start_gain);
+        enhancer.gain = start_gain;
         let (tx, mut rx) = tokio::sync::mpsc::channel::<(u32, u8, Vec<u8>)>(64);
         let send_node = node.clone();
         core_host::spawn(async move {
@@ -497,6 +547,10 @@ mod imp {
 
         'capture: while is_enabled() {
             std::thread::sleep(Duration::from_millis(2));
+            if volume_checked.elapsed() >= VOLUME_CHECK {
+                volume_checked = std::time::Instant::now();
+                enhancer.set_gain(makeup_gain(crate::win::audio::loopback_level()));
+            }
             // Another phone asked for the sound (it watches the PC's playback):
             // start over for that one.
             if target() != wanted && target().is_some_and(|t| peers.contains(&t)) {
@@ -622,6 +676,33 @@ mod imp {
                     .any(|w| w == ["--target", "alsa_output.pci-0000_00_1f.3.analog-stereo"])
             );
             assert_eq!(targeted_pw.last().map(String::as_str), Some("-"));
+        }
+
+        #[cfg(windows)]
+        #[test]
+        fn the_pcs_own_volume_is_undone_within_limits() {
+            assert_eq!(makeup_gain(Some(1.0)), 1.0);
+            assert!((makeup_gain(Some(0.1)) - 10.0).abs() < 1e-3);
+            assert_eq!(makeup_gain(Some(0.0)), MAX_MAKEUP_GAIN);
+            assert_eq!(makeup_gain(Some(1e-6)), MAX_MAKEUP_GAIN);
+            assert_eq!(makeup_gain(Some(2.0)), 1.0);
+            assert_eq!(makeup_gain(None), 1.0);
+            assert_eq!(makeup_gain(Some(f32::NAN)), 1.0);
+        }
+
+        #[test]
+        fn gain_raises_quiet_sound_without_clipping() {
+            let quiet = [0.05_f32; 4800];
+            let plain = SpeakerEnhancer::new(48_000).encode_stereo_f32(&quiet, 2);
+            let mut boosted = SpeakerEnhancer::new(48_000);
+            boosted.set_gain(10.0);
+            let louder = boosted.encode_stereo_f32(&quiet, 2);
+            let last = |pcm: &[u8]| i32::from(i16::from_le_bytes([pcm[pcm.len() - 2], pcm[pcm.len() - 1]]));
+            assert!(last(&louder) > last(&plain) * 5, "{} vs {}", last(&louder), last(&plain));
+            // Loud sound raised a lot is held at the top, not wrapped around.
+            boosted.set_gain(30.0);
+            let loud = boosted.encode_stereo_f32(&[0.9_f32; 4800], 2);
+            assert!(last(&loud) > 30_000, "{}", last(&loud));
         }
 
         #[test]

@@ -67,6 +67,26 @@ pub fn speaker_state() -> Option<(u8, bool)> {
     }
 }
 
+/// `ENDPOINT_HARDWARE_SUPPORT_VOLUME`: the device turns its volume down itself.
+const HARDWARE_VOLUME: u32 = 0x1;
+
+/// How loud a loopback capture of the default speakers is compared with what
+/// apps play, as a gain (`1.0`: full level). Windows turns the sound down by
+/// the volume slider before the loopback copy when the device has no volume
+/// of its own; a device that does it in hardware leaves the copy at full level.
+pub fn loopback_level() -> Option<f32> {
+    let _com = ComGuard::new();
+    let ep = endpoint_volume(eRender).ok()?;
+    // SAFETY: `ep` is a valid activated `IAudioEndpointVolume`.
+    unsafe {
+        if ep.QueryHardwareSupport().is_ok_and(|support| support & HARDWARE_VOLUME != 0) {
+            return Some(1.0);
+        }
+        let db = ep.GetMasterVolumeLevel().ok()?;
+        db.is_finite().then(|| 10f32.powf(db / 20.0))
+    }
+}
+
 /// Sets the default speaker endpoint's master volume (`0..=100`).
 pub fn set_speaker_volume(level: u8) -> Result<(), String> {
     let _com = ComGuard::new();
