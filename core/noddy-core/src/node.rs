@@ -43,6 +43,9 @@ use crate::{
 const DIAL_TIMEOUT: Duration = Duration::from_secs(15);
 const BACKOFF_MIN: Duration = Duration::from_secs(1);
 const BACKOFF_MAX: Duration = Duration::from_secs(30);
+/// The longest wait between redials of another computer: two PCs reconnect
+/// quickly after a drop, until the user disconnects them.
+const COMPUTER_BACKOFF_MAX: Duration = Duration::from_secs(5);
 /// The per-device setting behind [`Node::set_reconnect`], on unless the user
 /// turned it off. Not one of the toggles the apps list.
 const RECONNECT_TOGGLE: &str = "reconnect";
@@ -1369,7 +1372,7 @@ async fn maintain(shared: Weak<Shared>, peer: DeviceId, wake: Arc<Notify>, cance
                 _ = wake.notified() => {}
                 _ = cancel.cancelled() => return,
             }
-            backoff = (backoff * 2).min(BACKOFF_MAX);
+            backoff = (backoff * 2).min(backoff_max(&shared, &peer));
             continue;
         }
         // When both devices come up together they'd dial each other at once and
@@ -1411,8 +1414,13 @@ async fn maintain(shared: Weak<Shared>, peer: DeviceId, wake: Arc<Notify>, cance
             _ = wake.notified() => {}
             _ = cancel.cancelled() => return,
         }
-        backoff = (backoff * 2).min(BACKOFF_MAX);
+        backoff = (backoff * 2).min(backoff_max(&shared, &peer));
     }
+}
+
+/// How long `maintain` waits at most between dials of `peer`.
+fn backoff_max(shared: &Weak<Shared>, peer: &DeviceId) -> Duration {
+    if shared.upgrade().is_some_and(|s| s.both_computers(peer)) { COMPUTER_BACKOFF_MAX } else { BACKOFF_MAX }
 }
 
 /// Returns true if the dial succeeded (backoff is reset once the session stays up >= 15s).
