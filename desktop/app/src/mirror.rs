@@ -55,6 +55,10 @@ const OPTIONS: MirrorStart = MirrorStart {
     width: None,
     height: None,
 };
+/// What the PC asks another computer for: its screen at its own size (up to
+/// 4K) and a bitrate for text to stay sharp on a home network. The sender backs
+/// off on a slower link.
+const COMPUTER_OPTIONS: MirrorStart = MirrorStart { max_size: 3840, bitrate: 30_000_000, ..OPTIONS };
 /// Packets waiting for the decoder, at most (about two seconds).
 const BACKLOG: usize = 120;
 /// How often decode times are logged.
@@ -783,7 +787,8 @@ pub fn start(device: DeviceId) {
         s.windows.insert(window, Shown { phase: Phase::Asking, app: None, pkg: None });
         power(s, &device)
     });
-    request(window, MirrorStart { stay_awake, screen_off, ..OPTIONS });
+    let base = if crate::desktop_control::is_computer(&device) { COMPUTER_OPTIONS } else { OPTIONS };
+    request(window, MirrorStart { stay_awake, screen_off, ..base });
 }
 
 /// Phone currently receiving PC keyboard input without screen mirroring.

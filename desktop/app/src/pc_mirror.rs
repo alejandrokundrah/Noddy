@@ -110,6 +110,10 @@ mod imp {
     #[cfg(any(windows, target_os = "linux"))]
     const FIND_WINDOW: Duration = Duration::from_secs(5);
 
+    /// The highest bitrate a screen stream asks the encoder for (another computer
+    /// on the same network can take it; slow links back off from here).
+    #[cfg(any(windows, target_os = "linux"))]
+    const MAX_SCREEN_BITRATE: u32 = 40_000_000;
     /// The lowest bitrate the stream backs off to on a slow link.
     #[cfg(any(windows, target_os = "linux"))]
     const MIN_BITRATE: u32 = 600_000;
@@ -443,15 +447,19 @@ mod imp {
         }
     }
 
-    /// Computes target encoder dimensions (multiples of 16) fitting within `max_size` (up to 4K 3840).
+    /// Computes target encoder dimensions (multiples of 8) fitting within `max_size` (up to 4K 3840).
+    ///
+    /// Multiples of 8, not 16: common screens (1080, 1440, 2160 lines) then go
+    /// through at their own size. Rounding 1080 down to 1072 rescaled every
+    /// frame and blurred text.
     pub(crate) fn target_dimensions(src_w: u32, src_h: u32, max_size: u32) -> (u32, u32) {
         let max_edge = max_size.clamp(320, 3840) as f64;
         let sw = src_w.max(64) as f64;
         let sh = src_h.max(64) as f64;
         let longest = sw.max(sh);
         let scale = if longest > max_edge { max_edge / longest } else { 1.0 };
-        let w = (((sw * scale).round() as u32) / 16).max(4) * 16;
-        let h = (((sh * scale).round() as u32) / 16).max(4) * 16;
+        let w = (((sw * scale).round() as u32) / 8).max(8) * 8;
+        let h = (((sh * scale).round() as u32) / 8).max(8) * 8;
         (w, h)
     }
 
@@ -806,7 +814,7 @@ mod imp {
                         windows::Win32::Media::MediaFoundation::eAVEncH265VProfile_Main_420_8.0 as u32,
                     );
                 }
-                out_type.SetUINT32(&MF_MT_AVG_BITRATE, bitrate.clamp(500_000, 20_000_000))?;
+                out_type.SetUINT32(&MF_MT_AVG_BITRATE, bitrate.clamp(500_000, 45_000_000))?;
                 out_type.SetUINT32(&MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive.0 as u32)?;
                 out_type.SetUINT64(&MF_MT_FRAME_SIZE, (u64::from(width) << 32) | u64::from(height))?;
                 out_type.SetUINT64(&MF_MT_FRAME_RATE, (u64::from(fps.max(1)) << 32) | 1)?;
@@ -2541,7 +2549,7 @@ mod imp {
         std::thread::sleep(Duration::from_millis(120));
 
         let fps = options.fps.clamp(10, 60);
-        let max_bitrate = options.bitrate.clamp(500_000, 20_000_000);
+        let max_bitrate = options.bitrate.clamp(500_000, MAX_SCREEN_BITRATE);
         // Lowered when the link can't keep up (frames dropped to hold the delay down),
         // raised back once it has been clean for a while.
         let mut bitrate = max_bitrate;
@@ -2709,13 +2717,15 @@ mod imp {
                         if send_failed {
                             break;
                         }
-                        // Clean for 10 s: step the bitrate back up toward what the phone asked for.
-                        let clean = last_drop.is_none_or(|t| t.elapsed() >= Duration::from_secs(10));
+                        // Clean for 5 s: step the bitrate back up toward what the viewer asked
+                        // for, by half again each time, so one slow moment doesn't leave the
+                        // picture soft for minutes.
+                        let clean = last_drop.is_none_or(|t| t.elapsed() >= Duration::from_secs(5));
                         if clean
                             && bitrate < max_bitrate
-                            && last_rate_change.elapsed() >= Duration::from_secs(10)
+                            && last_rate_change.elapsed() >= Duration::from_secs(5)
                         {
-                            let higher = (bitrate / 4 * 5).min(max_bitrate);
+                            let higher = (bitrate / 2 * 3).min(max_bitrate);
                             if enc.set_bitrate(higher) {
                                 bitrate = higher;
                                 last_rate_change = Instant::now();
@@ -3468,10 +3478,19 @@ mod imp {
         }
 
         #[test]
+        fn common_screens_are_sent_at_their_own_size() {
+            for (w, h) in [(1920, 1080), (2560, 1440), (3840, 2160), (1366, 768), (1920, 1200)] {
+                assert_eq!(target_dimensions(w, h, 3840), (w, h), "{w}x{h}");
+            }
+            // Bigger than asked: scaled down, still a multiple of 8.
+            assert_eq!(target_dimensions(3840, 2160, 1920), (1920, 1080));
+        }
+
+        #[test]
         fn computes_target_dimensions_and_nv12() {
             let (w, h) = target_dimensions(1920, 1080, 1280);
-            assert_eq!(w % 16, 0);
-            assert_eq!(h % 16, 0);
+            assert_eq!(w % 8, 0);
+            assert_eq!(h % 8, 0);
             let bgra = vec![128u8; (w as usize) * (h as usize) * 4];
             let mut nv12 = Vec::new();
             bgra_to_nv12(&bgra, w as usize, h as usize, &mut nv12);
@@ -3561,8 +3580,8 @@ mod imp {
         #[test]
         fn encodes_nv12_frames_and_decodes_back() {
             let (w, h) = target_dimensions(1920, 1080, 1280);
-            assert_eq!(w % 16, 0);
-            assert_eq!(h % 16, 0);
+            assert_eq!(w % 8, 0);
+            assert_eq!(h % 8, 0);
 
             let mut enc = new_pc_encoder("h264", w, h, 30, 4_000_000).expect("ScreenEncoder");
             let mut dec = crate::win::h264::Decoder::new_for_codec("h264").expect("H264 Decoder");
