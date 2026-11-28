@@ -20,6 +20,11 @@
 //! text or a picture) to the computer that has the pointer, or the first one in
 //! the layout.
 //!
+//! Crossing can be made deliberate: with a key chosen in Settings › Mesh (Ctrl,
+//! Alt or Shift) the pointer only crosses while you hold it, and Ctrl+Alt+L
+//! locks the cursor to this screen (and unlocks it). Ctrl+Alt+M still brings
+//! the pointer back from anywhere.
+//!
 //! Dragging a window by its title bar to such an edge offers it to that
 //! computer (`window.offer`): it opens there, in a window of its own that shows
 //! this one's window and sends its mouse and keyboard back (the same as opening
@@ -46,6 +51,102 @@ use crate::{
     input_share::{self, ScreenEdge},
     settings::{MeshDeviceLayout, MeshEdge},
 };
+
+// ── Crossing rules ──────────────────────────────────────────────────────────
+
+/// A key to hold while pushing the pointer against an edge, so it only
+/// crosses when you mean it to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CrossKey {
+    /// No key: pushing against the edge crosses.
+    #[default]
+    Off,
+    Ctrl,
+    Alt,
+    Shift,
+}
+
+impl CrossKey {
+    /// The key a setting names; anything else is no key.
+    #[must_use]
+    pub fn parse(name: &str) -> Self {
+        match name {
+            "ctrl" => Self::Ctrl,
+            "alt" => Self::Alt,
+            "shift" => Self::Shift,
+            _ => Self::Off,
+        }
+    }
+
+    /// The name the setting stores.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Ctrl => "ctrl",
+            Self::Alt => "alt",
+            Self::Shift => "shift",
+        }
+    }
+}
+
+/// The modifier keys down right now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Modifiers {
+    pub ctrl: bool,
+    pub alt: bool,
+    pub shift: bool,
+}
+
+/// Whether the pointer may cross an edge now: not while the cursor is locked
+/// to this screen, and, with a key set, only while it's held.
+#[must_use]
+pub fn may_cross(locked: bool, key: CrossKey, held: Modifiers) -> bool {
+    !locked
+        && match key {
+            CrossKey::Off => true,
+            CrossKey::Ctrl => held.ctrl,
+            CrossKey::Alt => held.alt,
+            CrossKey::Shift => held.shift,
+        }
+}
+
+static CROSS_KEY: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+static LOCKED: AtomicBool = AtomicBool::new(false);
+
+/// Sets the key to hold to cross (Settings › Mesh).
+pub fn set_cross_key(key: CrossKey) {
+    CROSS_KEY.store(key as u8, Ordering::Relaxed);
+}
+
+/// The key to hold to cross.
+#[must_use]
+pub fn cross_key() -> CrossKey {
+    match CROSS_KEY.load(Ordering::Relaxed) {
+        1 => CrossKey::Ctrl,
+        2 => CrossKey::Alt,
+        3 => CrossKey::Shift,
+        _ => CrossKey::Off,
+    }
+}
+
+/// Locks the cursor to this screen, or lets it cross again (Ctrl+Alt+L).
+/// Returns whether it is locked now.
+pub fn toggle_cursor_lock() -> bool {
+    let locked = !LOCKED.fetch_xor(true, Ordering::AcqRel);
+    crate::bridge::app::show_message(if locked {
+        crate::i18n::tr!("Mesh", "Cursor locked to this screen. Press Ctrl+Alt+L to let it cross again.")
+    } else {
+        crate::i18n::tr!("Mesh", "Cursor can cross to the next computer again.")
+    });
+    locked
+}
+
+/// Whether the cursor is locked to this screen.
+#[must_use]
+pub fn cursor_locked() -> bool {
+    LOCKED.load(Ordering::Acquire)
+}
 
 // ── Layout ──────────────────────────────────────────────────────────────────
 
@@ -490,6 +591,7 @@ mod hook {
     static THREAD: AtomicU32 = AtomicU32::new(0);
     /// The M key, for Ctrl+Alt+M.
     const VK_M: u32 = 0x4D;
+    const VK_L: u32 = 0x4C;
     /// The V key, for Ctrl+Alt+V.
     const VK_V: u32 = 0x56;
     /// Windows already offered during the current drag, so each goes once.
@@ -644,6 +746,10 @@ mod hook {
             if message == WM_LBUTTONUP {
                 OFFERED.lock().unwrap_or_else(|e| e.into_inner()).clear();
             }
+            if message == WM_MOUSEMOVE && edge_at(info.pt).is_some() && !may_cross_now() {
+                // Locked, or the key to cross isn't held: the pointer stays here.
+                return pass(code, wparam, lparam);
+            }
             if message == WM_MOUSEMOVE
                 && let Some((edge, _)) = edge_at(info.pt)
                 && offer_dragged(edge)
@@ -722,6 +828,16 @@ mod hook {
         TAKEN
     }
 
+    /// Whether the pointer may cross an edge now (`super::may_cross`).
+    fn may_cross_now() -> bool {
+        use windows::Win32::UI::Input::KeyboardAndMouse::VK_SHIFT;
+        super::may_cross(
+            super::cursor_locked(),
+            super::cross_key(),
+            super::Modifiers { ctrl: held(VK_CONTROL), alt: held(VK_MENU), shift: held(VK_SHIFT) },
+        )
+    }
+
     fn held(vk: windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY) -> bool {
         // SAFETY: plain call.
         (unsafe { GetAsyncKeyState(i32::from(vk.0)) } as u16 & 0x8000) != 0
@@ -742,6 +858,13 @@ mod hook {
         if info.vkCode == VK_V && held(VK_CONTROL) && held(VK_MENU) {
             if down {
                 super::send_copied();
+            }
+            return TAKEN;
+        }
+        // Ctrl+Alt+L locks the cursor to this screen, or lets it cross again.
+        if info.vkCode == VK_L && held(VK_CONTROL) && held(VK_MENU) {
+            if down {
+                super::toggle_cursor_lock();
             }
             return TAKEN;
         }
@@ -866,6 +989,31 @@ mod tests {
         let offer = noddy_core::WindowOffer { key: window_key(264_526), title: "Notes".into() };
         assert_eq!(offer.key, "win:264526");
         assert!(offer.is_valid());
+    }
+
+    #[test]
+    fn crossing_needs_the_chosen_key_and_an_unlocked_cursor() {
+        let none = Modifiers::default();
+        let ctrl = Modifiers { ctrl: true, ..none };
+        let shift = Modifiers { shift: true, ..none };
+        assert!(may_cross(false, CrossKey::Off, none));
+        assert!(!may_cross(true, CrossKey::Off, none));
+        assert!(!may_cross(false, CrossKey::Ctrl, none));
+        assert!(may_cross(false, CrossKey::Ctrl, ctrl));
+        assert!(!may_cross(false, CrossKey::Ctrl, shift));
+        assert!(may_cross(false, CrossKey::Shift, shift));
+        assert!(!may_cross(true, CrossKey::Shift, shift));
+    }
+
+    #[test]
+    fn cross_keys_round_trip_their_setting_names() {
+        for key in [CrossKey::Off, CrossKey::Ctrl, CrossKey::Alt, CrossKey::Shift] {
+            assert_eq!(CrossKey::parse(key.name()), key);
+        }
+        assert_eq!(CrossKey::parse("super"), CrossKey::Off);
+        set_cross_key(CrossKey::Alt);
+        assert_eq!(cross_key(), CrossKey::Alt);
+        set_cross_key(CrossKey::Off);
     }
 
     #[test]

@@ -658,6 +658,14 @@ pub struct Settings {
     /// Monitor-layout positions for connected devices in Mesh mode.
     #[serde(default, skip_serializing_if = "Vec::is_empty", alias = "mesh_layout")]
     pub mesh_layout: Vec<MeshDeviceLayout>,
+    /// The key to hold to push the pointer across a Mesh edge: `"ctrl"`,
+    /// `"alt"` or `"shift"`; `"off"` (the default) needs none.
+    #[serde(default = "default_mesh_cross_key", alias = "mesh_cross_key")]
+    pub mesh_cross_key: String,
+}
+
+fn default_mesh_cross_key() -> String {
+    "off".into()
 }
 
 impl Default for Settings {
@@ -728,6 +736,7 @@ impl Default for Settings {
             window_maximized: false,
             mesh_enabled: false,
             mesh_layout: Vec::new(),
+            mesh_cross_key: default_mesh_cross_key(),
         }
     }
 }
@@ -800,6 +809,7 @@ impl Settings {
         *MESH_LAYOUT.lock().unwrap_or_else(|e| e.into_inner()) = Some(self.mesh_layout.clone());
         MESH_ENABLED.store(self.mesh_enabled, std::sync::atomic::Ordering::Relaxed);
         crate::mesh::update_layout(self.mesh_layout.clone());
+        crate::mesh::set_cross_key(crate::mesh::CrossKey::parse(&self.mesh_cross_key));
     }
 
     /// Loads the settings, falling back to defaults if the file is missing.
@@ -979,6 +989,7 @@ mod tests {
                 edge: MeshEdge::Right,
                 order: 0,
             }],
+            mesh_cross_key: "shift".into(),
         };
         settings.save(dir.path()).unwrap();
         assert_eq!(Settings::load(dir.path()), settings);

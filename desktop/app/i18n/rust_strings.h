@@ -348,6 +348,8 @@ static const char *const noddy_rust_strings[] = {
     QT_TRANSLATE_NOOP("Media", "Media is turned off for that device."), // desktop/app/src/media.rs
     QT_TRANSLATE_NOOP("Media", "That player can't do that."), // desktop/app/src/media.rs
     QT_TRANSLATE_NOOP("Media", "That player isn't playing anymore."), // desktop/app/src/media.rs
+    QT_TRANSLATE_NOOP("Mesh", "Cursor can cross to the next computer again."), // desktop/app/src/mesh.rs
+    QT_TRANSLATE_NOOP("Mesh", "Cursor locked to this screen. Press Ctrl+Alt+L to let it cross again."), // desktop/app/src/mesh.rs
     QT_TRANSLATE_NOOP("Mesh", "On the other computer, allow remote control from this one in Noddy, then try again."), // desktop/app/src/mesh.rs
     QT_TRANSLATE_NOOP("Mesh", "Put a computer next to this screen in Settings › Mesh to send it what you copied."), // desktop/app/src/mesh.rs
     QT_TRANSLATE_NOOP("Mesh", "That computer can't open windows from this one yet. Update Noddy there."), // desktop/app/src/mesh.rs

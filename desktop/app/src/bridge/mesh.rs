@@ -28,7 +28,13 @@ pub mod qobject {
         #[qproperty(bool, enabled)]
         /// JSON array of `{ deviceId, edge, order }` layout entries.
         #[qproperty(QString, layout_json)]
+        /// The key held to cross a screen edge: `off`, `ctrl`, `alt` or `shift`.
+        #[qproperty(QString, cross_key)]
         type Mesh = super::MeshRust;
+
+        /// Sets the key held to cross a screen edge (`off`, `ctrl`, `alt`, `shift`).
+        #[qinvokable]
+        fn set_mesh_cross_key(self: Pin<&mut Mesh>, key: &QString);
 
         /// Enables or disables Mesh (starts/stops the cursor-edge monitor thread).
         #[qinvokable]
@@ -51,6 +57,7 @@ pub mod qobject {
 pub struct MeshRust {
     enabled: bool,
     layout_json: QString,
+    cross_key: QString,
 }
 
 impl cxx_qt::Initialize for qobject::Mesh {
@@ -59,6 +66,7 @@ impl cxx_qt::Initialize for qobject::Mesh {
         let layout = settings::mesh_layout();
         self.as_mut().set_enabled(enabled);
         self.as_mut().set_layout_json(QString::from(&layout_to_json(&layout)));
+        self.as_mut().set_cross_key(QString::from(crate::mesh::cross_key().name()));
 
         // Refresh when PREFS changes (e.g. another instance wrote settings).
         super::subscribe(self.qt_thread(), Changes::PREFS, Self::refresh);
@@ -81,6 +89,13 @@ impl qobject::Mesh {
     pub fn set_mesh_enabled(mut self: Pin<&mut Self>, on: bool) {
         settings::set_mesh_enabled(on);
         self.as_mut().set_enabled(on);
+        save();
+    }
+
+    pub fn set_mesh_cross_key(mut self: Pin<&mut Self>, key: &QString) {
+        let key = crate::mesh::CrossKey::parse(&String::from(key));
+        crate::mesh::set_cross_key(key);
+        self.as_mut().set_cross_key(QString::from(key.name()));
         save();
     }
 
@@ -164,11 +179,13 @@ fn parse_edge(s: &str) -> Option<MeshEdge> {
 fn save() {
     let enabled = settings::mesh_enabled();
     let layout = settings::mesh_layout();
+    let cross_key = crate::mesh::cross_key().name().to_owned();
     let dir = core_host::host().data_dir.clone();
     std::thread::spawn(move || {
         let mut s = Settings::load(&dir);
         s.mesh_enabled = enabled;
         s.mesh_layout = layout;
+        s.mesh_cross_key = cross_key;
         let _ = s.save(&dir);
     });
 }

@@ -3202,6 +3202,26 @@ Item {
 
                         ListRow {
                             width: parent.width
+                            iconPath: Icons.keyboard
+                            title: qsTr("Hold a key to cross")
+                            description: qsTr("Only move to the next computer while you hold this key, so the pointer doesn't cross by accident. Ctrl+Alt+L locks the cursor to this screen, and unlocks it.")
+                            visible: Qt.platform.os === "windows"
+                            Segmented {
+                                options: [
+                                    { value: "off", label: qsTr("Off") },
+                                    { value: "ctrl", label: qsTr("Ctrl") },
+                                    { value: "alt", label: qsTr("Alt") },
+                                    { value: "shift", label: qsTr("Shift") }
+                                ]
+                                value: Mesh.crossKey
+                                onPicked: (value) => Mesh.setMeshCrossKey(value)
+                            }
+                        }
+
+                        Divider { width: parent.width; visible: Qt.platform.os === "windows" }
+
+                        ListRow {
+                            width: parent.width
                             iconPath: Icons.clipboardList
                             title: qsTr("Unified clipboard")
                             description: qsTr("Copying on any Mesh device automatically pushes the clip to all other connected devices.")
