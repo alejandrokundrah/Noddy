@@ -179,7 +179,8 @@ Item {
         remote_input: qsTr("Remote mouse, keyboard & Deck"),
         commands: qsTr("Run Deck shell commands"),
         remote_files: qsTr("Remote PC file access"),
-        share_folders: qsTr("Let this computer browse my folders")
+        share_folders: qsTr("Let this computer browse my folders"),
+        drive: qsTr("Drive: keep one folder in sync")
     })
 
     readonly property var toggleIcons: ({
@@ -201,13 +202,15 @@ Item {
         remote_input: Icons.deck,
         commands: Icons.terminal,
         remote_files: Icons.globe,
-        share_folders: Icons.folder
+        share_folders: Icons.folder,
+        drive: Icons.folder
     })
 
     readonly property var toggleDescriptions: ({
         pc_mirror: qsTr("Allow this phone to view this PC's screen."),
         commands: qsTr("Only enable for a phone you trust."),
         share_folders: qsTr("Lets it look through your shared folders and download files. It can't change anything."),
+        drive: qsTr("Keeps your NoddyDrive folder (in your home folder) the same on both computers, with no cloud. Turn it on on both. It can change files in that folder only. Deleting a file doesn't delete it on the other computer."),
         storage: qsTr("Shows what it shares as a drive in File Explorer. A computer has to share its folders with this one first.")
     })
 
@@ -218,7 +221,7 @@ Item {
         },
         {
             title: qsTr("Files, photos & clipboard"),
-            keys: ["clipboard", "files", "share_folders", "photos", "recordings", "storage", "remote_files"]
+            keys: ["clipboard", "files", "share_folders", "drive", "photos", "recordings", "storage", "remote_files"]
         },
         {
             title: qsTr("Screen, camera & control"),
@@ -251,7 +254,7 @@ Item {
 
     readonly property var allGroupedKeys: [
         "notifications", "messages", "calls", "contacts",
-        "clipboard", "files", "share_folders", "photos", "recordings", "storage", "remote_files",
+        "clipboard", "files", "share_folders", "drive", "photos", "recordings", "storage", "remote_files",
         "media", "toggles", "mirroring", "pc_mirror", "webcam", "pc_actions", "remote_input", "commands"
     ]
 
@@ -1072,14 +1075,14 @@ Item {
                         // announces `mirror.capture` and `input.desktop`.
                         readonly property bool isComputer: kind === "desktop" || kind === "laptop"
                                                            || (kind === "unknown" && os !== "" && os !== "android")
-                        readonly property var computerToggles: ["clipboard", "files", "share_folders", "photos",
+                        readonly property var computerToggles: ["clipboard", "files", "share_folders", "drive", "photos",
                                                                 "pc_mirror", "remote_input", "pc_actions", "storage"]
                         readonly property var toggles: {
                             if (AppController.capsRevision < 0 || AppController.togglesRevision < 0)
                                 return []
                             return AppController.deviceToggles(deviceId).filter(t => isComputer
                                 ? computerToggles.indexOf(t.name) >= 0
-                                : t.name !== "share_folders")
+                                : t.name !== "share_folders" && t.name !== "drive")
                         }
 
                         Column {
@@ -1235,8 +1238,11 @@ Item {
                                                                     label: permPairWrap.leftItem ? (page.toggleNames[permPairWrap.leftItem.name] || permPairWrap.leftItem.name) : ""
                                                                     checked: permPairWrap.leftItem ? Boolean(permPairWrap.leftItem.on) : false
                                                                     onToggled: (on) => {
-                                                                        if (permPairWrap.leftItem)
+                                                                        if (permPairWrap.leftItem) {
                                                                             AppController.setDeviceToggle(deviceCard.deviceId, permPairWrap.leftItem.name, on)
+                                                                            if (permPairWrap.leftItem.name === "drive")
+                                                                                Preferences.setDrive(deviceCard.deviceId, on)
+                                                                        }
                                                                     }
                                                                 }
                                                             }
@@ -1276,8 +1282,11 @@ Item {
                                                                     label: permPairWrap.rightItem ? (page.toggleNames[permPairWrap.rightItem.name] || permPairWrap.rightItem.name) : ""
                                                                     checked: permPairWrap.rightItem ? Boolean(permPairWrap.rightItem.on) : false
                                                                     onToggled: (on) => {
-                                                                        if (permPairWrap.rightItem)
+                                                                        if (permPairWrap.rightItem) {
                                                                             AppController.setDeviceToggle(deviceCard.deviceId, permPairWrap.rightItem.name, on)
+                                                                            if (permPairWrap.rightItem.name === "drive")
+                                                                                Preferences.setDrive(deviceCard.deviceId, on)
+                                                                        }
                                                                     }
                                                                 }
                                                             }

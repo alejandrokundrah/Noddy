@@ -127,6 +127,30 @@ To keep a phone folder (such as `DCIM/Camera` or a notes directory) synchronized
    - **Two-way sync**: Synchronizes additions and updates in both directions. If the same file is modified on both devices between syncs, Noddy preserves both versions by saving a conflict copy rather than overwriting your work.
 3. Every synced file streams to a temporary `.noddy.part` file and verifies its byte length and **BLAKE3** hash before replacing the destination file. Click **Sync now** to run all enabled rules immediately, or toggle individual rules on and off.
 
+### Drive: One Folder on Every Computer
+
+Drive keeps a single folder the same on computers you've paired, with no cloud
+account and no server: files go straight between your computers.
+
+1. On each computer, open **Settings › Devices**, pick the other computer and
+   turn on **Drive: keep one folder in sync**. Both computers need it on.
+2. Put files in the `NoddyDrive` folder in your home folder. They show up in the
+   other computer's `NoddyDrive` folder within about a minute, as long as both
+   are on and connected. Use **Sync now** in **Settings › Files & Sync** to
+   go straight away.
+
+Things to know:
+
+- Drive lets the other computer change files in `NoddyDrive`, and nothing else on
+  this computer. Turn it off to stop; the files stay where they are.
+- If you change the same file on both computers before they sync, both versions
+  are kept and one is renamed with `(conflict-…)`.
+- Deleting a file doesn't delete it on the other computer, and the next sync puts
+  it back. Delete it on each computer.
+- Folders go three levels deep. With more than two computers, turn Drive on
+  between each pair that should share it.
+- Phones don't take part: use **Synced folders** for a phone.
+
 ### LocalSend Compatibility
 
 Noddy includes a built-in LocalSend v2.1 client and server so you can exchange files with any nearby phone, tablet, Mac, Linux machine, or Windows PC running the LocalSend app without pairing:

@@ -39,7 +39,16 @@ impl PcStorage {
         if let Some(p) = dirs::picture_dir() {
             roots.push(("Pictures".to_owned(), p));
         }
+        if let Some(p) = drive_dir().filter(|d| d.is_dir()) {
+            roots.push((noddy_core::DRIVE_FOLDER.to_owned(), p));
+        }
         Self { roots }
+    }
+
+    /// Creates a [`PcStorage`] with the Drive folder alone, if it exists.
+    pub fn drive_only() -> Option<Self> {
+        let dir = drive_dir().filter(|d| d.is_dir())?;
+        Some(Self { roots: vec![(noddy_core::DRIVE_FOLDER.to_owned(), dir)] })
     }
 
     /// Creates a [`PcStorage`] with custom named root directories (used by unit tests).
@@ -168,6 +177,35 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
+/// This computer's Drive folder: the one folder kept in sync with the other
+/// computers that have Drive turned on (`docs/protocol/storage.md` §5.1).
+pub fn drive_dir() -> Option<PathBuf> {
+    dirs::home_dir().map(|home| home.join("NoddyDrive"))
+}
+
+/// Makes the Drive folder if it isn't there. Returns it.
+pub fn ensure_drive_dir() -> Option<PathBuf> {
+    let dir = drive_dir()?;
+    std::fs::create_dir_all(&dir).ok()?;
+    Some(dir)
+}
+
+/// Whether `path` is the Drive folder or inside it.
+fn is_drive_path(path: &str) -> bool {
+    let drive = noddy_core::DRIVE_FOLDER;
+    path == drive || path.strip_prefix(drive).is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// The folders a request on `paths` may use. Only the Drive folder when every
+/// path is in it (whether the other computer may is decided by Noddy's core);
+/// otherwise the folders this PC shares, if it shares them.
+fn open_for(paths: &[&str]) -> Result<PcStorage, StorageError> {
+    if !paths.is_empty() && paths.iter().all(|p| is_drive_path(p)) {
+        return PcStorage::drive_only().ok_or(StorageError::NotFound);
+    }
+    ensure_enabled()
+}
+
 fn ensure_enabled() -> Result<PcStorage, StorageError> {
     if !settings::share_pc_storage() {
         return Err(StorageError::Denied);
@@ -176,11 +214,11 @@ fn ensure_enabled() -> Result<PcStorage, StorageError> {
 }
 
 pub fn storage_list(path: &str) -> Result<Vec<StorageEntry>, StorageError> {
-    ensure_enabled()?.list(path)
+    open_for(&[path])?.list(path)
 }
 
 pub fn storage_open_read(path: &str) -> Result<StorageReadFile, StorageError> {
-    ensure_enabled()?.open_read(path)
+    open_for(&[path])?.open_read(path)
 }
 
 pub fn storage_write(
@@ -188,24 +226,43 @@ pub fn storage_write(
     staged: &Path,
     modified: Option<i64>,
 ) -> Result<StorageWriteDone, StorageError> {
-    ensure_enabled()?.write(path, staged, modified)
+    open_for(&[path])?.write(path, staged, modified)
 }
 
 pub fn storage_mkdir(path: &str) -> Result<(), StorageError> {
-    ensure_enabled()?.mkdir(path)
+    open_for(&[path])?.mkdir(path)
 }
 
 pub fn storage_rename(from: &str, to: &str) -> Result<(), StorageError> {
-    ensure_enabled()?.rename(from, to)
+    open_for(&[from, to])?.rename(from, to)
 }
 
 pub fn storage_delete(path: &str, confirmed: bool) -> Result<(), StorageError> {
-    ensure_enabled()?.delete(path, confirmed)
+    open_for(&[path])?.delete(path, confirmed)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drive_paths_are_only_the_drive_folder() {
+        assert!(is_drive_path("Drive") && is_drive_path("Drive/a/b.txt"));
+        assert!(!is_drive_path("") && !is_drive_path("Drives") && !is_drive_path("Documents/Drive"));
+    }
+
+    #[test]
+    fn the_drive_folder_alone_can_be_written_and_nothing_else_is_reachable() {
+        let tmp = tempfile::tempdir().unwrap();
+        let storage = PcStorage::with_roots(vec![("Drive".to_owned(), tmp.path().to_path_buf())]);
+        storage.mkdir("Drive/notes").unwrap();
+        assert!(tmp.path().join("notes").is_dir());
+        let names: Vec<_> = storage.list("").unwrap().into_iter().map(|e| e.name).collect();
+        assert_eq!(names, ["Drive"]);
+        assert!(matches!(storage.list("Documents"), Err(StorageError::NotFound)));
+        assert!(matches!(storage.mkdir("Drive"), Err(StorageError::Denied)));
+        assert!(matches!(storage.rename("Drive/notes", "Documents/notes"), Err(StorageError::NotFound)));
+    }
 
     fn test_storage() -> (tempfile::TempDir, PcStorage) {
         let tmp = tempfile::tempdir().unwrap();

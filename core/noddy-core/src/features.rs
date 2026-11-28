@@ -383,6 +383,9 @@ pub const DEVICE_TOGGLES: &[(&str, bool)] = &[
     // folders is opt-in, per computer. (Phones are gated by the app's
     // "share this PC's folders" setting alone, as before.)
     ("share_folders", false),
+    // Keeping one Drive folder in sync with another paired computer is
+    // opt-in, per computer: it is the only place that computer can change files.
+    ("drive", false),
 ];
 
 /// The default for a toggle, or `None` if no such toggle exists.
@@ -490,7 +493,9 @@ fn check(req: &Requirement, ctx: &Context<'_>) -> Check {
                 Unlock::Permission(p) => Check::Unlockable(Upgrade::new(UpgradeAction::GrantPermission(p))),
                 Unlock::Addon(addon) => Check::Unlockable(Upgrade::new(UpgradeAction::EnableAddon(addon))),
                 Unlock::UpdateApp => Check::Unlockable(Upgrade::new(UpgradeAction::UpdateApp(role))),
-                Unlock::PeerSwitch(toggle) => Check::Unlockable(Upgrade::new(UpgradeAction::AskPeerToggle(toggle))),
+                Unlock::PeerSwitch(toggle) => {
+                    Check::Unlockable(Upgrade::new(UpgradeAction::AskPeerToggle(toggle)))
+                }
             }
         }
         Requirement::Peer { id, unlock } | Requirement::Here { id, unlock } => {
@@ -502,7 +507,9 @@ fn check(req: &Requirement, ctx: &Context<'_>) -> Check {
             match unlock {
                 Unlock::Permission(p) => Check::Unlockable(Upgrade::new(UpgradeAction::GrantPermission(p))),
                 Unlock::Addon(addon) => Check::Unlockable(Upgrade::new(UpgradeAction::EnableAddon(addon))),
-                Unlock::PeerSwitch(toggle) => Check::Unlockable(Upgrade::new(UpgradeAction::AskPeerToggle(toggle))),
+                Unlock::PeerSwitch(toggle) => {
+                    Check::Unlockable(Upgrade::new(UpgradeAction::AskPeerToggle(toggle)))
+                }
                 Unlock::Power(_) | Unlock::UpdateApp => {
                     Check::Unlockable(Upgrade::new(UpgradeAction::UpdateApp(role)))
                 }

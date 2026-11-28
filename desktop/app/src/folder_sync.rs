@@ -32,6 +32,37 @@ pub struct FolderSyncRule {
     pub enabled: bool,
 }
 
+/// Whether `rule` is the Drive rule for the computer `peer`.
+pub fn is_drive_rule(rule: &FolderSyncRule, peer: &str) -> bool {
+    rule.phone_id == peer && rule.phone_folder == noddy_core::DRIVE_FOLDER && rule.mode == "two_way"
+}
+
+/// `rules` with Drive turned on or off for the computer `peer`: on adds the
+/// two-way rule between `dir` (this computer's Drive folder) and that
+/// computer's Drive folder (named `new_id`) unless it's there; off removes it.
+/// Drive rules for other computers are left alone.
+pub fn with_drive(
+    mut rules: Vec<FolderSyncRule>,
+    peer: &str,
+    dir: &str,
+    on: bool,
+    new_id: String,
+) -> Vec<FolderSyncRule> {
+    if !on {
+        rules.retain(|r| !is_drive_rule(r, peer));
+    } else if !rules.iter().any(|r| is_drive_rule(r, peer)) {
+        rules.push(FolderSyncRule {
+            id: new_id,
+            phone_id: peer.to_owned(),
+            phone_folder: noddy_core::DRIVE_FOLDER.to_owned(),
+            pc_folder: dir.to_owned(),
+            mode: "two_way".into(),
+            enabled: true,
+        });
+    }
+    rules
+}
+
 /// Metadata for a single file compared during folder synchronization.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SyncEntry {
@@ -715,5 +746,39 @@ mod tests {
         assert!(res.is_err());
         assert!(!bad_dest.exists());
         assert!(!temp_part_path(&bad_dest).unwrap().exists());
+    }
+}
+
+#[cfg(test)]
+mod drive_rule_tests {
+    use super::*;
+
+    #[test]
+    fn drive_on_adds_one_two_way_rule_and_off_removes_only_it() {
+        let phone_rule = FolderSyncRule {
+            id: "sync-1".into(),
+            phone_id: "phone".into(),
+            phone_folder: "DCIM/Camera".into(),
+            pc_folder: "C:/Pictures".into(),
+            mode: "one_way_phone_to_pc".into(),
+            enabled: true,
+        };
+        let rules =
+            with_drive(vec![phone_rule.clone()], "pc-b", "C:/Users/a/NoddyDrive", true, "sync-2".into());
+        assert_eq!(rules.len(), 2);
+        let drive = &rules[1];
+        assert_eq!((drive.phone_id.as_str(), drive.phone_folder.as_str()), ("pc-b", "Drive"));
+        assert_eq!((drive.mode.as_str(), drive.enabled), ("two_way", true));
+
+        // Twice is still one rule.
+        let again = with_drive(rules.clone(), "pc-b", "C:/Users/a/NoddyDrive", true, "sync-3".into());
+        assert_eq!(again, rules);
+
+        // Another computer gets its own; turning one off leaves the rest.
+        let both = with_drive(rules, "pc-c", "C:/Users/a/NoddyDrive", true, "sync-4".into());
+        let off = with_drive(both, "pc-b", "C:/Users/a/NoddyDrive", false, String::new());
+        assert_eq!(off.len(), 2);
+        assert!(off.contains(&phone_rule));
+        assert!(off.iter().any(|r| is_drive_rule(r, "pc-c")));
     }
 }
