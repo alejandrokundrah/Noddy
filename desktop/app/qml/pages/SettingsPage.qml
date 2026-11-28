@@ -207,7 +207,8 @@ Item {
     readonly property var toggleDescriptions: ({
         pc_mirror: qsTr("Allow this phone to view this PC's screen."),
         commands: qsTr("Only enable for a phone you trust."),
-        share_folders: qsTr("Lets it look through your shared folders and download files. It can't change anything.")
+        share_folders: qsTr("Lets it look through your shared folders and download files. It can't change anything."),
+        storage: qsTr("Shows what it shares as a drive in File Explorer. A computer has to share its folders with this one first.")
     })
 
     readonly property var toggleGroups: [
@@ -1072,7 +1073,7 @@ Item {
                         readonly property bool isComputer: kind === "desktop" || kind === "laptop"
                                                            || (kind === "unknown" && os !== "" && os !== "android")
                         readonly property var computerToggles: ["clipboard", "files", "share_folders", "photos",
-                                                                "pc_mirror", "remote_input", "pc_actions"]
+                                                                "pc_mirror", "remote_input", "pc_actions", "storage"]
                         readonly property var toggles: {
                             if (AppController.capsRevision < 0 || AppController.togglesRevision < 0)
                                 return []
