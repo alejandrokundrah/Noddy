@@ -107,6 +107,16 @@ In **Settings › Mesh** (Windows):
   unlocks it. Locking isn't remembered after Noddy restarts.
 - **Ctrl+Alt+M** brings the pointer back from anywhere, whatever else is set.
 
+### What Goes Across With the Pointer (Mesh)
+
+While the pointer is on the next computer, your mouse and keyboard work there:
+clicks, the wheel, keys, and also the media keys (play/pause, next, previous,
+stop, volume) and the mouse's Back and Forward buttons (sent as the browser Back
+and Forward keys). Touchpad scrolling and pinch-zoom come across as the wheel
+(and Ctrl) they are. Windows' own touchpad swipes, such as three-finger swipes
+for desktops, are handled by Windows before Noddy sees them, so they stay on the
+computer you swipe on.
+
 ### Dragging a Window to the Next Computer (Mesh)
 
 With Mesh on, drag a window by its title bar against a screen edge that has a
