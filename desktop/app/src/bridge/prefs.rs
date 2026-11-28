@@ -199,6 +199,10 @@ pub mod qobject {
             pc_folder: &QString,
             two_way: bool,
         );
+        /// Turns Drive (one folder kept in sync) on or off for a computer: makes this
+        /// computer's Drive folder and adds or removes the sync rule for it.
+        #[qinvokable]
+        fn set_drive(self: Pin<&mut Preferences>, device_id: &QString, on: bool);
         /// Removes a folder sync rule by ID.
         #[qinvokable]
         fn remove_folder_sync_rule(self: Pin<&mut Preferences>, rule_id: &QString);
@@ -945,6 +949,35 @@ impl qobject::Preferences {
         crate::settings::set_folder_sync_rules(rules);
         self.as_mut().set_folder_sync_rules_json(QString::from(&json));
         self.save();
+    }
+
+    pub fn set_drive(mut self: Pin<&mut Self>, device_id: &QString, on: bool) {
+        let peer = String::from(device_id).trim().to_owned();
+        if peer.is_empty() {
+            return;
+        }
+        let dir = if on {
+            let Some(dir) = crate::pc_storage::ensure_drive_dir() else {
+                crate::bridge::app::show_message(crate::i18n::tr!(
+                    "FolderSync",
+                    "Noddy couldn't make the Drive folder."
+                ));
+                return;
+            };
+            dir.to_string_lossy().into_owned()
+        } else {
+            String::new()
+        };
+        let rules = crate::settings::folder_sync_rules();
+        let next_id = new_rule_id("sync", rules.iter().map(|r| r.id.as_str()));
+        let rules = crate::folder_sync::with_drive(rules, &peer, &dir, on, next_id);
+        let json = serde_json::to_string(&rules).unwrap_or_else(|_| "[]".into());
+        crate::settings::set_folder_sync_rules(rules);
+        self.as_mut().set_folder_sync_rules_json(QString::from(&json));
+        self.save();
+        if on {
+            crate::folder_sync::trigger_sync_now();
+        }
     }
 
     pub fn remove_folder_sync_rule(mut self: Pin<&mut Self>, rule_id: &QString) {

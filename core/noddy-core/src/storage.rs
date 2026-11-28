@@ -46,6 +46,36 @@ pub const REMOTE_FILES_TOGGLE: &str = "remote_files";
 /// Per-device toggle name: this PC lets that computer browse and download
 /// its shared folders (off by default).
 pub const SHARE_FOLDERS_TOGGLE: &str = "share_folders";
+/// Per-device toggle name: this PC keeps its Drive folder in sync with that
+/// computer, which can read and change what is in it, and nothing else (off by
+/// default).
+pub const DRIVE_TOGGLE: &str = "drive";
+/// The name of the Drive folder in a computer's shared folders.
+pub const DRIVE_FOLDER: &str = "Drive";
+
+/// Whether `path` is the Drive folder or inside it.
+fn in_drive(path: &str) -> bool {
+    path == DRIVE_FOLDER || path.strip_prefix(DRIVE_FOLDER).is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// Whether `path` is inside the Drive folder (not the folder itself).
+fn inside_drive(path: &str) -> bool {
+    path.strip_prefix(DRIVE_FOLDER)
+        .and_then(|rest| rest.strip_prefix('/'))
+        .is_some_and(|rest| !rest.is_empty())
+}
+
+/// What one computer may do in another computer's folders. Looking and
+/// downloading is for what the owner shares (`share_folders`) or the Drive
+/// folder alone (`drive`); changing anything is for inside the Drive folder
+/// alone, and only with `drive`.
+fn computer_may(share_folders: bool, drive: bool, write: bool, paths: &[&str]) -> bool {
+    if write {
+        drive && !paths.is_empty() && paths.iter().all(|p| inside_drive(p))
+    } else {
+        share_folders || (drive && !paths.is_empty() && paths.iter().all(|p| in_drive(p)))
+    }
+}
 
 const STREAM_TIMEOUT: Duration = Duration::from_secs(30);
 const CHUNK_SIZE: usize = 64 * 1024;
@@ -177,24 +207,37 @@ fn check_phone_allowed(
     shared: &Shared,
     peer: &DeviceId,
     cap: &str,
+    paths: &[&str],
 ) -> std::result::Result<(), (ErrorCode, String)> {
     if !shared.we_offer(cap) {
         return Err((ErrorCode::Unsupported, format!("{cap} is not offered by this device")));
     }
+    // Drive is for computers: a phone, which a PC's folder-sharing setting alone
+    // lets in, never reaches it.
+    if !serves_phone_storage(shared) && peer_is_phone(shared, peer) && paths.iter().any(|p| in_drive(p)) {
+        return Err((ErrorCode::Denied, "the Drive folder is for computers".into()));
+    }
     // A computer asking a computer (not a phone) is held to more than a phone
     // is: folders are shared with it only when its own toggle says so, and
-    // it can look and download, not change anything.
+    // it can look and download, not change anything. The Drive folder is the
+    // one place two computers may change each other's files (`drive`).
     if !serves_phone_storage(shared) && !peer_is_phone(shared, peer) {
-        if cap == STORAGE_WRITE {
-            return Err((
-                ErrorCode::Denied,
-                "a computer can browse and download another computer's folders, not change them".into(),
-            ));
-        }
-        if !shared.toggle_on(peer, SHARE_FOLDERS_TOGGLE) {
-            let first_time = shared.storage.lock().unwrap_or_else(|e| e.into_inner()).mark_prompted(*peer);
-            if first_time {
-                shared.emit(NodeEvent::StorageRequested { device: *peer });
+        let share_folders = shared.toggle_on(peer, SHARE_FOLDERS_TOGGLE);
+        let drive = shared.toggle_on(peer, DRIVE_TOGGLE);
+        if !computer_may(share_folders, drive, cap == STORAGE_WRITE, paths) {
+            if cap == STORAGE_WRITE {
+                return Err((
+                    ErrorCode::Denied,
+                    "a computer can change only the Drive folder of another computer, and only when it's turned on"
+                        .into(),
+                ));
+            }
+            if !share_folders && !drive {
+                let first_time =
+                    shared.storage.lock().unwrap_or_else(|e| e.into_inner()).mark_prompted(*peer);
+                if first_time {
+                    shared.emit(NodeEvent::StorageRequested { device: *peer });
+                }
             }
             return Err((ErrorCode::Denied, "sharing folders is turned off for this computer".into()));
         }
@@ -293,7 +336,7 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
                     return Ok(true);
                 }
             };
-            if let Err((code, msg)) = check_phone_allowed(shared, &peer, STORAGE_READ) {
+            if let Err((code, msg)) = check_phone_allowed(shared, &peer, STORAGE_READ, &[req.path.as_str()]) {
                 session.send(Envelope::error(code, msg).reply_to(env.id)).await?;
                 return Ok(true);
             }
@@ -350,7 +393,8 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
                     return Ok(true);
                 }
             };
-            if let Err((code, msg)) = check_phone_allowed(shared, &peer, STORAGE_WRITE) {
+            if let Err((code, msg)) = check_phone_allowed(shared, &peer, STORAGE_WRITE, &[req.path.as_str()])
+            {
                 session.send(Envelope::error(code, msg).reply_to(env.id)).await?;
                 return Ok(true);
             }
@@ -381,7 +425,9 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
                     return Ok(true);
                 }
             };
-            if let Err((code, msg)) = check_phone_allowed(shared, &peer, STORAGE_WRITE) {
+            if let Err((code, msg)) =
+                check_phone_allowed(shared, &peer, STORAGE_WRITE, &[req.from.as_str(), req.to.as_str()])
+            {
                 session.send(Envelope::error(code, msg).reply_to(env.id)).await?;
                 return Ok(true);
             }
@@ -416,7 +462,8 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
                     return Ok(true);
                 }
             };
-            if let Err((code, msg)) = check_phone_allowed(shared, &peer, STORAGE_WRITE) {
+            if let Err((code, msg)) = check_phone_allowed(shared, &peer, STORAGE_WRITE, &[req.path.as_str()])
+            {
                 session.send(Envelope::error(code, msg).reply_to(env.id)).await?;
                 return Ok(true);
             }
@@ -473,7 +520,7 @@ pub(crate) async fn serve_read(
             return;
         }
     };
-    if let Err((code, msg)) = check_phone_allowed(&shared, &peer, STORAGE_READ) {
+    if let Err((code, msg)) = check_phone_allowed(&shared, &peer, STORAGE_READ, &[req.path.as_str()]) {
         let reply = Envelope::error(code, msg).reply_to(env.id);
         let _ = write_frame(&mut send, &reply.to_cbor()).await;
         let _ = send.finish();
@@ -599,7 +646,7 @@ pub(crate) async fn serve_write(
             return;
         }
     };
-    if let Err((code, msg)) = check_phone_allowed(&shared, &peer, STORAGE_WRITE) {
+    if let Err((code, msg)) = check_phone_allowed(&shared, &peer, STORAGE_WRITE, &[offer.path.as_str()]) {
         let reply = Envelope::error(code, msg).reply_to(env.id);
         let _ = write_frame(&mut send, &reply.to_cbor()).await;
         let _ = send.finish();
@@ -1416,5 +1463,35 @@ mod tests {
         std::fs::write(root_dir.path().join("Documents/photo.jpg"), b"jpeg").unwrap();
         storage.delete("Documents/photo.jpg", false).unwrap();
         assert!(trash_dir.path().join("photo.jpg").exists());
+    }
+}
+
+#[cfg(test)]
+mod drive_tests {
+    use super::{computer_may, in_drive, inside_drive};
+
+    #[test]
+    fn drive_paths_are_the_drive_folder_and_what_is_in_it() {
+        assert!(in_drive("Drive") && in_drive("Drive/a/b.txt"));
+        assert!(!in_drive("") && !in_drive("Drives/a") && !in_drive("Documents/Drive"));
+        assert!(inside_drive("Drive/a") && !inside_drive("Drive") && !inside_drive("Drive/"));
+    }
+
+    #[test]
+    fn a_computer_changes_only_inside_drive_and_only_with_the_toggle() {
+        // Writing: the toggle, and a path inside Drive; sharing folders never allows it.
+        assert!(computer_may(false, true, true, &["Drive/notes.txt"]));
+        assert!(computer_may(true, true, true, &["Drive/a", "Drive/b"]));
+        assert!(!computer_may(true, false, true, &["Drive/notes.txt"]));
+        assert!(!computer_may(false, true, true, &["Documents/notes.txt"]));
+        assert!(!computer_may(false, true, true, &["Drive"]));
+        assert!(!computer_may(false, true, true, &["Drive/a", "Documents/b"]));
+        assert!(!computer_may(false, true, true, &[]));
+        // Reading: shared folders, or Drive alone.
+        assert!(computer_may(true, false, false, &["Documents"]));
+        assert!(computer_may(false, true, false, &["Drive", "Drive/x"]));
+        assert!(!computer_may(false, true, false, &[""]));
+        assert!(!computer_may(false, true, false, &["Documents/x"]));
+        assert!(!computer_may(false, false, false, &["Drive"]));
     }
 }

@@ -137,9 +137,9 @@ A computer may also serve its folders to another paired computer (capability
 `storage.read`; the matrix feature is `desktop.files`). The serving computer
 treats it more narrowly than a phone:
 
-- **Read only.** `storage.list` and `storage.read` work; `storage.write`,
-  `storage.mkdir`, `storage.rename` and `storage.delete` are answered with
-  `denied`.
+- **Read only**, except in Drive (§5.1). `storage.list` and `storage.read`
+  work; `storage.write`, `storage.mkdir`, `storage.rename` and
+  `storage.delete` are answered with `denied` outside Drive.
 - **Per computer, off by default.** The serving computer answers `denied`
   until its owner turns on `share_folders` for that peer (a device toggle,
   see [toggles](toggles.md)). Pairing alone shares nothing. The first refused
@@ -148,6 +148,28 @@ treats it more narrowly than a phone:
 
 Phones are unaffected: they are gated by the PC's folder-sharing setting and
 the `storage` toggle as before.
+
+### 5.1 Drive
+
+Drive is one folder (`Drive`, at the top of a computer's shared folders; on
+the desktop app, `NoddyDrive` in the home folder) that paired computers keep
+the same on each of them, with no server in between. It is the only place a
+computer may change another computer's files:
+
+- The `drive` device toggle (off by default, per computer) lets that peer
+  `storage.list` and `storage.read` the `Drive` folder and everything in it,
+  and `storage.write`, `storage.mkdir`, `storage.rename` and `storage.delete`
+  **inside** it (never `Drive` itself, never a path outside it; a `rename` needs
+  both ends inside). It doesn't need `share_folders`, and `share_folders` never
+  allows a change. Anything else is `denied`.
+- A phone never reaches `Drive`: it is answered with `denied` whatever its
+  other settings.
+- Each computer with Drive on for the other runs a two-way folder sync against
+  the other's `Drive` folder (the sync of `docs/guide/files-and-transfers.md`):
+  new and changed files go both ways, a file changed on both sides keeps both
+  versions (the older gets a ` (conflict-…)` name), and each file is verified
+  before it replaces another. Deleting a file doesn't delete it on the other
+  computer (it comes back), so nothing is lost to a mistaken delete.
 
 ## 6. Security and privacy
 

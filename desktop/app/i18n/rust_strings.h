@@ -4,6 +4,7 @@
 // in Rust is translated like the rest (see desktop/app/src/i18n.rs).
 
 static const char *const noddy_rust_strings[] = {
+    QT_TRANSLATE_NOOP("App", "%1 hasn't shared how to wake it. On it, turn on Lock, sleep & wake PC for this computer in Settings › Devices, then connect once."), // desktop/app/src/bridge/app.rs
     QT_TRANSLATE_NOOP("App", "Already on clipboard."), // desktop/app/src/bridge/app.rs
     QT_TRANSLATE_NOOP("App", "Command palette"), // desktop/app/src/bridge/app.rs
     QT_TRANSLATE_NOOP("App", "Copied to clipboard."), // desktop/app/src/bridge/app.rs
@@ -35,6 +36,7 @@ static const char *const noddy_rust_strings[] = {
     QT_TRANSLATE_NOOP("App", "The received file history couldn't be cleared. Try again."), // desktop/app/src/bridge/app.rs
     QT_TRANSLATE_NOOP("App", "The update couldn't be installed. Try again."), // desktop/app/src/bridge/app.rs
     QT_TRANSLATE_NOOP("App", "Toggle Shelf"), // desktop/app/src/bridge/app.rs
+    QT_TRANSLATE_NOOP("App", "Wake signal sent to %1. It can take a minute to start."), // desktop/app/src/bridge/app.rs
     QT_TRANSLATE_NOOP("App", "Wi-Fi %1/4"), // desktop/app/src/bridge/app.rs
     QT_TRANSLATE_NOOP("App", "Your phone"), // desktop/app/src/bridge/app.rs
     QT_TRANSLATE_NOOP("Automations", "Triggered by %1"), // desktop/app/src/automations.rs
@@ -257,6 +259,7 @@ static const char *const noddy_rust_strings[] = {
     QT_TRANSLATE_NOOP("Errors", "The device isn't connected right now."), // desktop/app/src/bridge/app.rs
     QT_TRANSLATE_NOOP("Errors", "The device's app doesn't support that yet."), // desktop/app/src/bridge/app.rs
     QT_TRANSLATE_NOOP("FolderSync", "Folders are up to date."), // desktop/app/src/folder_sync.rs
+    QT_TRANSLATE_NOOP("FolderSync", "Noddy couldn't make the Drive folder."), // desktop/app/src/bridge/prefs.rs
     QT_TRANSLATE_NOOP("FolderSync", "Synced %1 file(s)."), // desktop/app/src/folder_sync.rs
     QT_TRANSLATE_NOOP("Guide", "1. Install Noddy on your PC (Windows 11 or Linux) and your Android phone (Android 8.0 or newer).\n2. Connect both devices to the same Wi-Fi network, or plug your phone into your PC with a USB cable.\n3. Open the Pair step in the setup walkthrough, or click + (Pair a new device) at the bottom of the left rail.\n4. Scan the QR code from the Noddy Android app, or select your phone from the nearby devices list and confirm that the 6-digit code matches on both screens.\n5. Choose which features to share for that phone and grant only the Android permissions you want to use."), // desktop/app/src/bridge/app.rs
     QT_TRANSLATE_NOOP("Guide", "Android permissions and why each is optional"), // desktop/app/src/bridge/app.rs
@@ -370,6 +373,7 @@ static const char *const noddy_rust_strings[] = {
     QT_TRANSLATE_NOOP("Mirror", "Sending %1…"), // desktop/app/src/mirror.rs
     QT_TRANSLATE_NOOP("Mirror", "Set up Wireless debugging in Noddy on the phone to open its apps here."), // desktop/app/src/mirror.rs
     QT_TRANSLATE_NOOP("Mirror", "Show in folder"), // desktop/app/src/mirror.rs
+    QT_TRANSLATE_NOOP("Mirror", "That computer turned down the extended display. On it, turn on Share PC screen to phone and Remote mouse, keyboard & Deck for this computer in Settings › Devices, and make sure it has a spare or virtual display."), // desktop/app/src/mirror.rs
     QT_TRANSLATE_NOOP("Mirror", "The app didn't open on the phone. Try again, or open Noddy on the phone to check Wireless debugging."), // desktop/app/src/mirror.rs
     QT_TRANSLATE_NOOP("Mirror", "The phone isn't connected."), // desktop/app/src/mirror.rs
     QT_TRANSLATE_NOOP("Mirror", "The screenshot couldn't be copied to the clipboard."), // desktop/app/src/mirror.rs
@@ -396,6 +400,7 @@ static const char *const noddy_rust_strings[] = {
     QT_TRANSLATE_NOOP("PcSharing", "%1 is using this computer's microphone."), // desktop/app/src/pc_sharing.rs
     QT_TRANSLATE_NOOP("PcSharing", "%1 isn't sharing its sound. Turn on Share sound there."), // desktop/app/src/pc_sharing.rs
     QT_TRANSLATE_NOOP("PcSharing", "%1's sound can't be played now."), // desktop/app/src/pc_sharing.rs
+    QT_TRANSLATE_NOOP("PcSharing", "This computer has no spare or virtual display to extend onto. Connect a second display or install an Indirect Display Driver."), // desktop/app/src/main.rs
     QT_TRANSLATE_NOOP("PcSharing", "This computer's camera can't be used: %1"), // desktop/app/src/pc_camera.rs
     QT_TRANSLATE_NOOP("PcSharing", "This computer's microphone can't be used: %1"), // desktop/app/src/pc_sharing.rs
     QT_TRANSLATE_NOOP("PcSharing", "Update Noddy on %1 to play its sound here."), // desktop/app/src/pc_sharing.rs
