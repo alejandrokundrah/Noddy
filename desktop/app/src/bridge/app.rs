@@ -198,6 +198,15 @@ pub mod qobject {
         /// Asks a paired device to ring (or stop).
         #[qinvokable]
         fn ring(self: Pin<&mut AppController>, device: &QString, on: bool);
+        /// Whether Wake-on-LAN addresses are known for a paired computer
+        /// (it shared them while its "Lock, sleep & wake" switch was on).
+        #[qinvokable]
+        #[cxx_name = "canWakeDevice"]
+        fn can_wake_device(self: &AppController, device: &QString) -> bool;
+        /// Wakes a paired computer that is asleep or off with Wake-on-LAN.
+        #[qinvokable]
+        #[cxx_name = "wakeDevice"]
+        fn wake_device(self: Pin<&mut AppController>, device: &QString);
         /// Stops this PC ringing.
         #[qinvokable]
         fn stop_ringing(self: Pin<&mut AppController>);
@@ -1549,6 +1558,27 @@ impl qobject::AppController {
         if let Some(id) = super::parse_device(device) {
             ring_device(id, on);
         }
+    }
+
+    pub fn can_wake_device(&self, device: &QString) -> bool {
+        let (Some(id), Some(node)) = (super::parse_device(device), core_host::node()) else { return false };
+        node.wake_info(id).ok().flatten().is_some_and(|info| !info.macs.is_empty())
+    }
+
+    pub fn wake_device(self: Pin<&mut Self>, device: &QString) {
+        let (Some(id), Some(node)) = (super::parse_device(device), core_host::node()) else { return };
+        let name = crate::pc_sharing::name_of(&id);
+        core_host::spawn(async move {
+            match node.wake(id).await {
+                Ok(()) => show_message(tr!("App", "Wake signal sent to %1. It can take a minute to start.", name)),
+                Err(Error::Unsupported) => show_message(tr!(
+                    "App",
+                    "%1 hasn't shared how to wake it. On it, turn on Lock, sleep & wake PC for this computer in Settings › Devices, then connect once.",
+                    name
+                )),
+                Err(e) => show_message(describe(&e)),
+            }
+        });
     }
 
     pub fn sync_now(self: Pin<&mut Self>) {

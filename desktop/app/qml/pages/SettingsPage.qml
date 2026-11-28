@@ -1072,7 +1072,7 @@ Item {
                         readonly property bool isComputer: kind === "desktop" || kind === "laptop"
                                                            || (kind === "unknown" && os !== "" && os !== "android")
                         readonly property var computerToggles: ["clipboard", "files", "share_folders", "photos",
-                                                                "pc_mirror", "remote_input"]
+                                                                "pc_mirror", "remote_input", "pc_actions"]
                         readonly property var toggles: {
                             if (AppController.capsRevision < 0 || AppController.togglesRevision < 0)
                                 return []

@@ -1196,6 +1196,15 @@ Item {
                             }
                         }
                         Button {
+                            // A computer that is asleep or off, whose wake addresses are known.
+                            visible: !home.online && home.isComputer && AppController.canWakeDevice(home.deviceId)
+                            variant: "fill"
+                            size: "sm"
+                            iconPath: Icons.power
+                            text: qsTr("Wake")
+                            onClicked: AppController.wakeDevice(home.deviceId)
+                        }
+                        Button {
                             visible: !home.online
                             variant: "tonal"
                             size: "sm"
