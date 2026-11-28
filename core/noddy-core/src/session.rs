@@ -34,6 +34,15 @@ pub(crate) const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const HEARTBEAT_INTERVAL: Duration = Duration::from_millis(2500);
 const HEARTBEAT_TIMEOUT: Duration = Duration::from_millis(3000);
 const HEARTBEAT_RETRY_TIMEOUT: Duration = Duration::from_millis(1500);
+/// Heartbeats in a row that may go unanswered before a session between two
+/// computers is closed (about 20 s): their link stays up through short
+/// hiccups until the user disconnects it. Other sessions close on the first.
+const COMPUTER_HEARTBEAT_MISSES: u32 = 3;
+/// How long a session between two computers may be without a direct LAN
+/// path, while away mode is off, before it's closed: during a network change
+/// the direct path often drops out for a moment and comes back. Other
+/// sessions close at once.
+const DISALLOWED_PATH_GRACE: Duration = Duration::from_secs(10);
 const OUTBOX_CAPACITY: usize = 256;
 
 /// QUIC close code used when a duplicate connection is dropped.
@@ -668,6 +677,12 @@ pub(crate) async fn probe_after_network_change(shared: &Arc<Shared>, session: &A
         session.close(CLOSE_NORMAL, b"away mode disabled");
         return;
     }
+    // Two computers' link is left to the heartbeat, which allows short gaps:
+    // Windows reports a change whenever any adapter (a VPN, WSL, Hyper-V)
+    // blips, and one lost ping right then doesn't mean the other is gone.
+    if shared.both_computers(&session.peer) {
+        return;
+    }
     let probe_start = Instant::now();
     let Ok(ping) = Envelope::new(types::PING, &Ping { ts: 0 }) else { return };
     if session.request(ping, Duration::from_millis(2000)).await.is_err() && !session.rx_since(probe_start) {
@@ -680,11 +695,18 @@ async fn heartbeat(session: &Arc<Session>, shared: &Weak<Shared>) {
     let started = Instant::now();
     let mut interval = tokio::time::interval(HEARTBEAT_INTERVAL);
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let computers = shared.upgrade().is_some_and(|s| s.both_computers(&session.peer));
+    let max_misses = if computers { COMPUTER_HEARTBEAT_MISSES } else { 1 };
+    let path_grace = if computers { DISALLOWED_PATH_GRACE } else { Duration::ZERO };
+    let mut misses = 0;
+    // Since when the session has had no allowed path (away mode off).
+    let mut disallowed_since: Option<Instant> = None;
     loop {
         interval.tick().await;
-        if let Some(shared_arc) = shared.upgrade()
-            && !shared_arc.is_connection_allowed(&session.conn)
-        {
+        let allowed = shared.upgrade().is_none_or(|s| s.is_connection_allowed(&session.conn));
+        if allowed {
+            disallowed_since = None;
+        } else if disallowed_since.get_or_insert_with(Instant::now).elapsed() >= path_grace {
             tracing::info!(peer = %session.peer.short(), "closing session on disallowed non-LAN path");
             session.close(CLOSE_NORMAL, b"away mode disabled");
             return;
@@ -694,6 +716,7 @@ async fn heartbeat(session: &Arc<Session>, shared: &Weak<Shared>) {
         let Ok(ping) = Envelope::new(types::PING, &Ping { ts }) else { continue };
         match session.request(ping, HEARTBEAT_TIMEOUT).await {
             Ok(reply) if reply.t == types::PONG => {
+                misses = 0;
                 if let Some(shared_arc) = shared.upgrade() {
                     let rtt = sent_at.elapsed().as_millis().min(u32::MAX as u128) as u32;
                     let previous = session.rtt_ms.swap(rtt, Ordering::Relaxed);
@@ -702,8 +725,8 @@ async fn heartbeat(session: &Arc<Session>, shared: &Weak<Shared>) {
                     }
                 }
             }
-            Ok(_) => {}
-            Err(_) if session.rx_since(sent_at) => {}
+            Ok(_) => misses = 0,
+            Err(_) if session.rx_since(sent_at) => misses = 0,
             Err(e) => {
                 // Retry once; if still unreachable and no frames arrived, close.
                 let retry_ts = started.elapsed().as_millis() as u64;
@@ -713,10 +736,16 @@ async fn heartbeat(session: &Arc<Session>, shared: &Weak<Shared>) {
                 } else {
                     session.rx_since(sent_at)
                 };
-                if !alive {
-                    tracing::info!(peer = %session.peer.short(), error = %e, "heartbeat timed out; closing dead session");
-                    session.close(CLOSE_NORMAL, b"heartbeat timeout");
-                    return;
+                if alive {
+                    misses = 0;
+                } else {
+                    misses += 1;
+                    if misses >= max_misses {
+                        tracing::info!(peer = %session.peer.short(), error = %e, misses, "heartbeat timed out; closing dead session");
+                        session.close(CLOSE_NORMAL, b"heartbeat timeout");
+                        return;
+                    }
+                    tracing::debug!(peer = %session.peer.short(), misses, "heartbeat missed; keeping the session for now");
                 }
             }
         }

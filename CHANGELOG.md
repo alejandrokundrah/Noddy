@@ -320,6 +320,15 @@ has a Stop button. Choosing another
 
 ### Fixed
 
+- **Two computers stay connected until you disconnect them.** A link between
+  two PCs used to drop after one missed heartbeat (about 4.5 s), after one lost
+  ping whenever Windows reported a network change (a VPN, WSL or Hyper-V
+  adapter blipping), or when the direct path dropped out for a moment with
+  Away mode off, and then waited up to 30 s to redial. Now it rides out short
+  hiccups (about 20 s without replies, 10 s without a direct path) and redials
+  within 5 s. It ends only when you choose Disconnect, unpair, a PC shuts
+  down, or the network is really gone. Phones work as before.
+
 - **Typing on the phone from the PC with a non-US keyboard.** Characters
   typed with AltGr (@ and € on a French or German keyboard, say) were
   dropped in the mirror window and in Type on phone. Ctrl+C, Ctrl+X and

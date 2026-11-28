@@ -219,6 +219,14 @@ impl Shared {
         self.store.get_peer(peer).ok().flatten().is_some_and(|p| role_of(&p.info) == Some(Role::Desktop))
     }
 
+    /// Whether this device and `peer` are both computers. Their link stays up
+    /// until the user disconnects it: short hiccups (a busy PC, a VPN or
+    /// virtual adapter blipping) don't drop it, and it redials quickly.
+    pub(crate) fn both_computers(&self, peer: &DeviceId) -> bool {
+        let local = self.local.read().unwrap_or_else(|e| e.into_inner()).device.clone();
+        role_of(&local) == Some(Role::Desktop) && self.is_desktop(peer)
+    }
+
     /// Whether `peer` shows this device's notifications: a PC does, and a
     /// phone or tablet that offers `notify.show`.
     pub(crate) fn shows_notifications(&self, peer: &DeviceId) -> bool {
