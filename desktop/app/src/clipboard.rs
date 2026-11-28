@@ -385,25 +385,6 @@ pub fn copy_received_files_to_clipboard(paths: &[std::path::PathBuf]) -> bool {
     clipboard::write_files(paths)
 }
 
-#[cfg(test)]
-mod follow_tests {
-    use super::*;
-    use std::path::PathBuf;
-
-    #[test]
-    fn copied_files_follow_the_pointer_once() {
-        let (a, b) = (DeviceId([1; 32]), DeviceId([2; 32]));
-        let files = vec![PathBuf::from("/x/one.txt"), PathBuf::from("/x/two.txt")];
-        assert!(is_new_for(None, a, &files));
-        let sent = Some((a, files.clone()));
-        // Crossing back to the same computer with the same files sends nothing.
-        assert!(!is_new_for(sent.as_ref(), a, &files));
-        // Another computer, or other files, are new.
-        assert!(is_new_for(sent.as_ref(), b, &files));
-        assert!(is_new_for(sent.as_ref(), a, &files[..1]));
-    }
-}
-
 /// Feedback for clipboard events.
 pub fn on_event(event: &NodeEvent) {
     if let NodeEvent::ClipboardReceived { device } = event {
@@ -486,5 +467,24 @@ pub fn run_last_suggestion() {
     };
     if let Err(e) = result {
         tracing::debug!(kind = ?suggestion.kind, error = %e, "clipboard suggestion action failed");
+    }
+}
+
+#[cfg(test)]
+mod follow_tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    #[test]
+    fn copied_files_follow_the_pointer_once() {
+        let (a, b) = (DeviceId([1; 32]), DeviceId([2; 32]));
+        let files = vec![PathBuf::from("/x/one.txt"), PathBuf::from("/x/two.txt")];
+        assert!(is_new_for(None, a, &files));
+        let sent = Some((a, files.clone()));
+        // Crossing back to the same computer with the same files sends nothing.
+        assert!(!is_new_for(sent.as_ref(), a, &files));
+        // Another computer, or other files, are new.
+        assert!(is_new_for(sent.as_ref(), b, &files));
+        assert!(is_new_for(sent.as_ref(), a, &files[..1]));
     }
 }
