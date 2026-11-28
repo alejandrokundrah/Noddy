@@ -19,6 +19,10 @@ change things that need a step from you, and its notes say so.
 
 ### Fixed
 
+- **Another computer's sound plays at full volume.** Its sound used to come
+  through as quiet as that computer's own volume was set. Now it arrives at
+  full level, and the volume on the device you're listening on decides how
+  loud it is. The same goes for a phone used as the PC's speaker.
 - **Sharper remote control of another computer.** Its screen now comes at its
   own resolution (up to 4K) instead of at most 1920 pixels, with a higher
   bitrate, and common screen sizes such as 1920×1080 are no longer rescaled
