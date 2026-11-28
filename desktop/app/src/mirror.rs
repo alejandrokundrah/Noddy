@@ -1007,9 +1007,14 @@ fn request(window: Window, options: MirrorStart) {
     core_host::host().hub.changed(Changes::MIRROR);
     let Some(node) = core_host::node() else { return };
     let app = options.app.is_some();
+    let extended = options.extended_display;
     core_host::spawn(async move {
         if let Err(e) = node.mirror_start(window.device, options).await {
             let reason = match e {
+                Error::Denied if extended => tr!(
+                    "Mirror",
+                    "That computer turned down the extended display. On it, turn on Share PC screen to phone and Remote mouse, keyboard & Deck for this computer in Settings › Devices, and make sure it has a spare or virtual display."
+                ),
                 Error::Denied => tr!("Mirror", "Mirroring is turned off for this phone."),
                 Error::Unsupported if app => {
                     tr!("Mirror", "Set up Wireless debugging in Noddy on the phone to open its apps here.")
