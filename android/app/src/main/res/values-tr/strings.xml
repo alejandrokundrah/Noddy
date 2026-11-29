@@ -357,6 +357,7 @@
     <string name="remote_laser_active">%1$s üzerinde lazer · telefonu eğin veya burada sürükleyin</string>
     <string name="remote_volume_hint">Bu ekran açıkken ses düğmeleri de slayt değiştirir.</string>
     <string name="remote_mode_screen">Ekran</string>
+    <string name="remote_mode_second_screen">İkinci ekran</string>
     <string name="pc_mirror_connecting">Bağlanılıyor: %1$s…</string>
     <string name="pc_mirror_fullscreen">Tam ekran</string>
     <string name="pc_mirror_exit_fullscreen">Tam ekrandan çık</string>

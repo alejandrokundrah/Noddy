@@ -8,6 +8,9 @@ change things that need a step from you, and its notes say so.
 
 ### New
 
+- **Use an Android phone or tablet as a second screen.** In Remote, pick
+  **Second screen**: your Windows PC adds a monitor shaped like the device's screen
+  and shows it there, with touch back to the PC.
 - **Install apps without a cable.** Install APK now works over Wi-Fi or the
   internet too. The app is sent to the phone and Android's install screen
   opens there; tap Install. With the phone on your PC's ADB (USB debugging, or

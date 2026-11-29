@@ -87,6 +87,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** The stream session a PC's extra monitor (this phone or tablet as a second screen) uses. */
+const val SECOND_SCREEN = 1
+
 /**
  * The app's single connection to `noddy-core`. Owns the node, folds
  * its events into [state], feeds it the phone's battery and network
@@ -354,6 +357,8 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
 
     data class PcMirrorConfigState(
         val pcId: String,
+        /** 0 for the PC's screen, [SECOND_SCREEN] for its extra monitor. */
+        val session: Int,
         val codec: String,
         val width: Int,
         val height: Int,
@@ -361,10 +366,14 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
 
     data class PcMirrorPacket(
         val pcId: String,
+        val session: Int,
         val keyframe: Boolean,
         val timeUs: Long,
         val data: ByteArray,
     )
+
+    /** The PC stream this phone is showing: 0, or [SECOND_SCREEN]. Others' frames are dropped. */
+    @Volatile private var activePcSession = 0
 
     private val _pcMirrorConfig = MutableStateFlow<PcMirrorConfigState?>(null)
     val pcMirrorConfig: StateFlow<PcMirrorConfigState?> = _pcMirrorConfig.asStateFlow()
@@ -827,17 +836,19 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
                 event.channels.toInt(),
                 event.pcm,
             )
-            is Event.PcMirrorConfig -> {
+            is Event.PcMirrorConfig -> if (event.session.toInt() == activePcSession) {
                 _pcMirrorConfig.value = PcMirrorConfigState(
                     pcId = event.id,
+                    session = event.session.toInt(),
                     codec = event.codec,
                     width = event.width.toInt(),
                     height = event.height.toInt(),
                 )
             }
-            is Event.PcMirrorFrame -> {
+            is Event.PcMirrorFrame -> if (event.session.toInt() == activePcSession) {
                 val pkt = PcMirrorPacket(
                     pcId = event.id,
+                    session = event.session.toInt(),
                     keyframe = event.keyframe,
                     timeUs = event.timeUs.toLong(),
                     data = event.data,
@@ -847,7 +858,7 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
                 }
                 _pcMirrorPackets.tryEmit(pkt)
             }
-            is Event.PcMirrorEnded -> {
+            is Event.PcMirrorEnded -> if (event.session.toInt() == activePcSession) {
                 if (_pcMirrorConfig.value?.pcId == event.id) {
                     _pcMirrorConfig.value = null
                 }
@@ -2205,6 +2216,7 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
         bitrate: Int = 4_000_000,
         watch: String? = null,
     ) {
+        activePcSession = 0
         command {
             it.startPcMirror(
                 id,
@@ -2216,27 +2228,52 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
         }
     }
 
-    /** Stops an active PC-to-phone screen mirror session (`mirror.stop`, session 0). */
-    fun stopPcMirror(id: String) {
-        if (_pcMirrorConfig.value?.pcId == id) {
-            _pcMirrorConfig.value = null
-        }
-        if (lastPcMirrorKeyframe?.pcId == id) {
-            lastPcMirrorKeyframe = null
-        }
-        scope.launch(Dispatchers.IO) {
-            runCatching { node?.mirrorStop(id, 0u) }
+    /**
+     * Asks a paired PC for an extra monitor of [width] x [height] pixels, streamed to this
+     * phone or tablet as a second screen (`mirror.start` with `extended_display`).
+     */
+    fun startPcSecondScreen(
+        id: String,
+        width: Int,
+        height: Int,
+        fps: Int = 30,
+        bitrate: Int = 8_000_000,
+    ) {
+        activePcSession = SECOND_SCREEN
+        command {
+            it.startPcSecondScreen(
+                id,
+                width.coerceIn(320, 3840).toUInt(),
+                height.coerceIn(240, 2160).toUInt(),
+                fps.coerceIn(10, 60).toUInt(),
+                bitrate.coerceIn(500_000, 35_000_000).toUInt(),
+            )
         }
     }
 
-    /** Requests an immediate IDR keyframe from a paired PC streaming its screen. */
+    /** Stops a PC-to-phone stream on [session] (`mirror.stop`): 0 for the screen, [SECOND_SCREEN]. */
+    fun stopPcMirror(id: String, session: Int = 0) {
+        if (_pcMirrorConfig.value?.pcId == id && _pcMirrorConfig.value?.session == session) {
+            _pcMirrorConfig.value = null
+        }
+        if (lastPcMirrorKeyframe?.pcId == id && lastPcMirrorKeyframe?.session == session) {
+            lastPcMirrorKeyframe = null
+        }
+        scope.launch(Dispatchers.IO) {
+            runCatching { node?.mirrorStop(id, session.toUInt()) }
+        }
+    }
+
+    /** Requests an immediate IDR keyframe from a paired PC streaming to this phone. */
     fun requestPcMirrorKeyframe(id: String) {
-        enqueueRemoteOp { runCatching { it.requestPcMirrorKeyframe(id) } }
+        val session = activePcSession.toUInt()
+        enqueueRemoteOp { runCatching { it.requestPcMirrorKeyframeFor(id, session) } }
     }
 
     /** Sends a normalized touch, scroll, key, or text event to a paired PC during reverse mirroring. */
     fun sendPcMirrorInput(id: String, input: app.noddy.core.MirrorInputEvent) {
-        enqueueRemoteOp { runCatching { it.sendPcMirrorInput(id, input) } }
+        val session = activePcSession.toUInt()
+        enqueueRemoteOp { runCatching { it.sendPcMirrorInputFor(id, session, input) } }
     }
 
     private fun remoteCommand(onStatus: ((RemoteAccess) -> Unit)?, block: suspend (NoddyNode) -> Unit) {

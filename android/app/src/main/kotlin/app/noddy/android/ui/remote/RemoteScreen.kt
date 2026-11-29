@@ -119,7 +119,7 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlinx.coroutines.delay
 
-enum class RemoteMode { Touchpad, AirMouse, Presentation, Screen }
+enum class RemoteMode { Touchpad, AirMouse, Presentation, Screen, SecondScreen }
 
 @Composable
 fun RemoteScreen(
@@ -149,12 +149,13 @@ fun RemoteScreen(
 
     var mode by rememberSaveable(initialMode) { mutableStateOf(initialMode) }
     var screenFullScreen by rememberSaveable { mutableStateOf(false) }
-    val isFullScreen = mode == RemoteMode.Screen && screenFullScreen
+    val showsScreen = mode == RemoteMode.Screen || mode == RemoteMode.SecondScreen
+    val isFullScreen = showsScreen && screenFullScreen
     var access by remember(device.id) { mutableStateOf(Core.RemoteAccess.Allowed) }
     val utteranceJoiner = remember(device.id) { UtteranceJoiner() }
 
     LaunchedEffect(mode) {
-        if (mode != RemoteMode.Screen && screenFullScreen) {
+        if (!showsScreen && screenFullScreen) {
             screenFullScreen = false
         }
     }
@@ -228,6 +229,7 @@ fun RemoteScreen(
                     RemoteMode.AirMouse to R.string.remote_mode_air,
                     RemoteMode.Presentation to R.string.remote_mode_presentation,
                     RemoteMode.Screen to R.string.remote_mode_screen,
+                    RemoteMode.SecondScreen to R.string.remote_mode_second_screen,
                 )
                 for ((m, label) in modes) {
                     PillButton(
@@ -297,6 +299,15 @@ fun RemoteScreen(
                     pcName = device.name,
                     core = core,
                     onStatus = onStatus,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                RemoteMode.SecondScreen -> PcMirrorView(
+                    pcId = device.id,
+                    pcName = device.name,
+                    core = core,
+                    isFullScreen = screenFullScreen,
+                    onFullScreenChange = { screenFullScreen = it },
+                    secondScreen = true,
                     modifier = Modifier.fillMaxSize(),
                 )
                 RemoteMode.Screen -> Column(
