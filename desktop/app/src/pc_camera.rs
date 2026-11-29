@@ -308,6 +308,12 @@ struct Camera {
     frame: Vec<u8>,
 }
 
+/// How far a camera mode is from the size wanted (smaller is closer).
+#[cfg(any(windows, test))]
+fn closeness(w: u32, h: u32, want_w: u32, want_h: u32) -> u64 {
+    u64::from(w.abs_diff(want_w)) + u64::from(h.abs_diff(want_h))
+}
+
 #[cfg(windows)]
 impl Camera {
     /// Opens the first camera that gives a picture, as NV12 near `width` x `height`.
@@ -363,7 +369,7 @@ impl Camera {
             let name = Self::friendly_name(&activate);
             // SAFETY: activating and configuring a device the system listed.
             let opened = unsafe {
-                activate.ActivateObject::<IMFMediaSource>().and_then(|source| {
+                Self::activate(&activate).and_then(|source| {
                     Self::from_source(activate.clone(), source.clone(), width, height, fps).inspect_err(
                         |_| {
                             // Let go of a camera that did not work out, so the next
@@ -385,7 +391,32 @@ impl Camera {
                 }
             }
         }
-        Err(failures.join("; "))
+        let mut message = failures.join("; ");
+        if message.contains("0x8000FFFF") {
+            message.push_str(
+                " (check Settings > Privacy & security > Camera lets desktop apps use the camera, and that no other app is using it)",
+            );
+        }
+        Err(message)
+    }
+
+    /// Opens the camera. Windows answers "catastrophic failure" (0x8000FFFF)
+    /// while the camera is still being let go of by whoever had it, so one
+    /// more try after a moment often works.
+    fn activate(
+        activate: &windows::Win32::Media::MediaFoundation::IMFActivate,
+    ) -> windows::core::Result<windows::Win32::Media::MediaFoundation::IMFMediaSource> {
+        use windows::Win32::Media::MediaFoundation::IMFMediaSource;
+        // SAFETY: activating a device the system listed.
+        let first = unsafe { activate.ActivateObject::<IMFMediaSource>() };
+        match first {
+            Err(e) if e.code().0 as u32 == 0x8000_FFFF => {
+                std::thread::sleep(Duration::from_millis(400));
+                // SAFETY: as above.
+                unsafe { activate.ActivateObject::<IMFMediaSource>() }
+            }
+            other => other,
+        }
     }
 
     /// The camera's name as Windows shows it; empty if it has none.
@@ -442,12 +473,37 @@ impl Camera {
             attributes.SetUINT32(&MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, 1)?;
             let reader = MFCreateSourceReaderFromMediaSource(&source, &attributes)?;
             let stream = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
-            let request: IMFMediaType = MFCreateMediaType()?;
-            request.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video)?;
-            request.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_NV12)?;
-            request.SetUINT64(&MF_MT_FRAME_SIZE, (u64::from(width) << 32) | u64::from(height))?;
-            request.SetUINT64(&MF_MT_FRAME_RATE, (u64::from(fps) << 32) | 1)?;
-            reader.SetCurrentMediaType(stream, None, &request)?;
+            // NV12 at a size (and, when asked, a frame rate); the reader converts.
+            let ask = |w: u32, h: u32, rate: Option<u32>| -> windows::core::Result<()> {
+                let request: IMFMediaType = MFCreateMediaType()?;
+                request.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video)?;
+                request.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_NV12)?;
+                request.SetUINT64(&MF_MT_FRAME_SIZE, (u64::from(w) << 32) | u64::from(h))?;
+                if let Some(rate) = rate {
+                    request.SetUINT64(&MF_MT_FRAME_RATE, (u64::from(rate) << 32) | 1)?;
+                }
+                reader.SetCurrentMediaType(stream, None, &request)
+            };
+            // Like a browser does: ask for the size wanted, and when the camera
+            // has no such mode, take the closest one it really has (with or
+            // without the frame rate) instead of giving up.
+            if let Err(first) = ask(width, height, Some(fps)) {
+                let mut best: Option<(u32, u32)> = None;
+                let mut best_gap = u64::MAX;
+                for index in 0..256u32 {
+                    let Ok(native) = reader.GetNativeMediaType(stream, index) else { break };
+                    let Ok(packed) = native.GetUINT64(&MF_MT_FRAME_SIZE) else { continue };
+                    let (w, h) = ((packed >> 32) as u32, packed as u32);
+                    let gap = closeness(w, h, width, height);
+                    if gap < best_gap {
+                        best_gap = gap;
+                        best = Some((w, h));
+                    }
+                }
+                let Some((w, h)) = best else { return Err(first) };
+                tracing::info!(width, height, w, h, "the camera has no such mode; using its closest");
+                ask(w, h, Some(fps)).or_else(|_| ask(w, h, None)).map_err(|_| first)?;
+            }
             // What the camera really gives: the size the encoder must be made for.
             let packed = reader.GetCurrentMediaType(stream)?.GetUINT64(&MF_MT_FRAME_SIZE)?;
             let size = ((packed >> 32) as u32 & !1, packed as u32 & !1);
@@ -708,5 +764,20 @@ mod tests {
         assert_eq!(at("-pix_fmt"), Some("nv12"));
         assert!(at("-vf").is_some_and(|f| f.contains("scale=1280:720") && f.contains("pad=1280:720")));
         assert_eq!(args.last().map(String::as_str), Some("-"));
+    }
+}
+
+#[cfg(test)]
+mod native_mode_tests {
+    use super::closeness;
+
+    #[test]
+    fn the_closest_listed_mode_wins() {
+        let modes = [(640, 480), (1280, 720), (1920, 1080)];
+        let best = |w, h| modes.iter().copied().min_by_key(|&(mw, mh)| closeness(mw, mh, w, h)).unwrap();
+        assert_eq!(best(1280, 720), (1280, 720));
+        assert_eq!(best(1366, 768), (1280, 720));
+        assert_eq!(best(1600, 900), (1920, 1080));
+        assert_eq!(best(320, 240), (640, 480));
     }
 }

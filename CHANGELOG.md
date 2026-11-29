@@ -23,6 +23,13 @@ change things that need a step from you, and its notes say so.
 
 ### Fixed
 
+- **Using another computer's camera works on more cameras.** Noddy asked a
+  camera for one exact format and gave up when it wasn't listed, so some
+  cameras failed with "Catastrophic failure (0x8000FFFF)". It now takes the
+  camera's closest listed size, as a browser does, tries once more when
+  Windows says the camera is still being let go of, and when it still can't
+  says every camera it tried and what to check (camera privacy settings, another
+  app using it).
 - **Another computer's notifications showed "Notifications unavailable".**
   The Home page checked the phone notification feature for every device, so a
   paired computer that was sharing its notifications still read as unavailable
