@@ -90,13 +90,18 @@ mod imp {
         Mutex<std::collections::HashMap<(DeviceId, u32), ExtendedSession>>,
     > = std::sync::LazyLock::new(|| Mutex::new(std::collections::HashMap::new()));
 
-    /// Lists open top-level application windows on this PC for `mirror.apps`.
+    /// The apps installed on this PC (Start › All apps) for `mirror.apps`.
+    /// Opening one starts it, or shows its window when it's already open.
     pub fn list_app_windows() -> Vec<noddy_core::PhoneApp> {
         #[cfg(windows)]
         {
-            win::window_capture::WindowCapture::list_windows()
+            win::installed_apps::list()
                 .into_iter()
-                .map(|(hwnd, label)| noddy_core::PhoneApp { pkg: format!("win:{hwnd}"), label, icon: None })
+                .map(|app| noddy_core::PhoneApp {
+                    pkg: format!("win:{}", app.id),
+                    label: app.name,
+                    icon: app.icon,
+                })
                 .collect()
         }
         #[cfg(not(windows))]
@@ -2793,12 +2798,46 @@ mod imp {
 
     #[cfg(windows)]
     fn start_app_window(peer: DeviceId, options: MirrorStart) {
-        let Some(hwnd) =
-            options.app.as_deref().and_then(|a| a.strip_prefix("win:")).and_then(|s| s.parse::<isize>().ok())
-        else {
+        let Some(id) = options.app.as_deref().and_then(|a| a.strip_prefix("win:")).map(str::to_owned) else {
             tracing::warn!(%peer, session = options.session, "invalid desktop app window ID");
             return;
         };
+        if id.starts_with(win::installed_apps::ID_PREFIX) {
+            open_installed_app(peer, options, id);
+            return;
+        }
+        let Ok(hwnd) = id.parse::<isize>() else {
+            tracing::warn!(%peer, session = options.session, "invalid desktop app window ID");
+            return;
+        };
+        share_app_window(peer, options, hwnd);
+    }
+
+    /// Opens an installed app and shares its window once it shows. The app
+    /// can take a while, so this waits on its own thread: `mirror.start` is
+    /// answered right away, and the viewer is told if the app never opens.
+    #[cfg(windows)]
+    fn open_installed_app(peer: DeviceId, options: MirrorStart, id: String) {
+        let session_id = options.session;
+        let spawned =
+            std::thread::Builder::new().name(format!("noddy-pc-launch-{session_id}")).spawn(move || {
+                match win::installed_apps::open(&id) {
+                    Ok(hwnd) => share_app_window(peer, options, hwnd),
+                    Err(e) => {
+                        tracing::warn!(%peer, session = session_id, error = %e, "couldn't open the app");
+                        if let Some(node) = core_host::node() {
+                            core_host::host().runtime.block_on(node.mirror_stop(peer, session_id));
+                        }
+                    }
+                }
+            });
+        if let Err(e) = spawned {
+            tracing::warn!(error = %e, session = session_id, "can't open the app");
+        }
+    }
+
+    #[cfg(windows)]
+    fn share_app_window(peer: DeviceId, options: MirrorStart, hwnd: isize) {
         if win::window_capture::WindowCapture::window_rect(hwnd).is_none() {
             tracing::warn!(%peer, session = options.session, hwnd, "requested app window is no longer open");
             return;
