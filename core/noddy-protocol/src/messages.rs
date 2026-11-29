@@ -3104,6 +3104,19 @@ pub mod files {
     pub const MAX_MARKERS: usize = 256;
     /// Most UTF-8 bytes in a marker's label.
     pub const MAX_MARKER_LABEL_BYTES: usize = 256;
+    /// Offered by phones that install an app sent to them with
+    /// `install_on_arrival` (after the user confirms on the phone).
+    pub const APK_INSTALL: &str = "apk.install";
+
+    /// Whether `name` is an Android package (`.apk`), the only kind of file
+    /// `install_on_arrival` is for.
+    pub fn is_apk_name(name: &str) -> bool {
+        std::path::Path::new(name)
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("apk"))
+            && name.len() > ".apk".len()
+    }
 }
 
 /// A timestamped marker placed during a voice recording (`docs/protocol/recorder.md`).
@@ -3180,6 +3193,11 @@ pub struct FilesOffer {
     /// with the OS default application once it finishes arriving (Rich Handoff).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub open_on_arrival: bool,
+    /// True when the sender asked the receiver to offer installing this single
+    /// `.apk` once it arrives. Only a receiver offering [`files::APK_INSTALL`]
+    /// acts on it, and only after its user confirms; others just save the file.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub install_on_arrival: bool,
 }
 
 /// Never prints file names (protocol v0 §11).
@@ -3191,6 +3209,7 @@ impl std::fmt::Debug for FilesOffer {
             .field("recording", &self.recording)
             .field("markers", &self.markers.len())
             .field("open_on_arrival", &self.open_on_arrival)
+            .field("install_on_arrival", &self.install_on_arrival)
             .finish()
     }
 }
@@ -4998,6 +5017,34 @@ mod tests {
     }
 
     #[test]
+    fn only_apk_files_are_offered_for_install() {
+        for name in ["app.apk", "My App (1).APK", "noddy-0.2.0.Apk"] {
+            assert!(files::is_apk_name(name), "{name}");
+        }
+        for name in ["app.apks", "app.xapk", "apk", ".apk", "app.apk.exe", "app.zip", ""] {
+            assert!(!files::is_apk_name(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn install_on_arrival_is_left_out_unless_asked_and_read_as_off_by_old_offers() {
+        let mut offer = FilesOffer {
+            id: "abcdefghijklmnop".into(),
+            files: vec![FileEntry { name: "app.apk".into(), size: 3, folder: None, blake3: None }],
+            recording: false,
+            markers: Vec::new(),
+            open_on_arrival: false,
+            install_on_arrival: false,
+        };
+        let plain = Envelope::new(files::OFFER, &offer).unwrap();
+        assert!(!plain.body::<FilesOffer>().unwrap().install_on_arrival);
+        offer.install_on_arrival = true;
+        let install = Envelope::new(files::OFFER, &offer).unwrap();
+        assert!(install.to_cbor().len() > plain.to_cbor().len(), "only written when on");
+        assert!(install.body::<FilesOffer>().unwrap().install_on_arrival);
+    }
+
+    #[test]
     fn file_offers_are_validated() {
         let offer = |id: &str, names: &[&str]| FilesOffer {
             id: id.into(),
@@ -5008,6 +5055,7 @@ mod tests {
             recording: false,
             markers: Vec::new(),
             open_on_arrival: false,
+            install_on_arrival: false,
         };
         assert!(offer("abcdefghijklmnop", &["photo.jpg", "Résumé (final).pdf"]).is_valid());
         for bad in ["", ".", "..", "a/b", "a\\b", "x\u{0}y", "tab\there"] {
@@ -5028,6 +5076,7 @@ mod tests {
             recording: false,
             markers: Vec::new(),
             open_on_arrival: false,
+            install_on_arrival: false,
         };
         assert!(offer_with_hash(None).is_valid());
         assert!(offer_with_hash(Some(good_hex)).is_valid());
@@ -5053,6 +5102,7 @@ mod tests {
             recording: false,
             markers: Vec::new(),
             open_on_arrival: false,
+            install_on_arrival: false,
         };
         for good in ["Trip", "Trip/Day 1", "Trip/Day 1/raw"] {
             assert!(offer(good).is_valid(), "{good:?}");
@@ -5080,6 +5130,7 @@ mod tests {
                 RecordingMarker { at_ms: 5400, label: Some("Action item".into()) },
             ],
             open_on_arrival: false,
+            install_on_arrival: false,
         };
         assert!(rec.is_valid());
         assert!(!format!("{:?}", rec.markers[1]).contains("Action item"));

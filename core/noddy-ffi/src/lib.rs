@@ -542,6 +542,9 @@ pub struct Transfer {
     /// True when the sender handed off a single document that should open with
     /// the default app once it arrives (`docs/protocol/files.md`).
     pub open_on_arrival: bool,
+    /// True when this is a single `.apk` to offer installing once it arrives
+    /// (`docs/protocol/install-apk.md`).
+    pub install_on_arrival: bool,
 }
 
 /// Never prints file names (protocol v0 §11).
@@ -2389,6 +2392,7 @@ impl From<core::Transfer> for Transfer {
             recording: t.recording,
             markers: t.markers.into_iter().map(Into::into).collect(),
             open_on_arrival: t.open_on_arrival,
+            install_on_arrival: t.install_on_arrival,
         }
     }
 }

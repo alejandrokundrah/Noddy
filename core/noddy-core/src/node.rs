@@ -515,6 +515,7 @@ impl Shared {
                         recording,
                         markers,
                         open_on_arrival,
+                        install_on_arrival: false,
                     }));
                 }
             }
@@ -2113,10 +2114,23 @@ impl Node {
         transfer::send_recording(&self.shared, peer, file, markers).await
     }
 
-    /// Installs an `.apk` file on a USB-connected phone from this computer over ADB.
-    /// Progress and the outcome arrive as [`NodeEvent::ApkInstall`].
-    pub async fn install_apk(&self, peer: DeviceId, apk_path: std::path::PathBuf) -> Result<()> {
-        crate::install_apk::install(&self.shared, peer, apk_path).await
+    /// Installs an `.apk` file on a phone from this computer: through ADB when
+    /// the phone is on this computer's ADB (progress and the outcome arrive as
+    /// [`NodeEvent::ApkInstall`]), or else sent over Noddy for the phone to
+    /// install once its user confirms (the transfer arrives as
+    /// [`NodeEvent::Transfer`]). [`Error::Unsupported`] when neither works:
+    /// no ADB, and the phone's Noddy doesn't install apps sent to it.
+    pub async fn install_apk(
+        &self,
+        peer: DeviceId,
+        apk_path: std::path::PathBuf,
+    ) -> Result<crate::install_apk::ApkRoute> {
+        if self.is_usb_connected(&peer) {
+            crate::install_apk::install(&self.shared, peer, apk_path).await?;
+            return Ok(crate::install_apk::ApkRoute::Adb);
+        }
+        crate::install_apk::send(&self.shared, peer, apk_path).await?;
+        Ok(crate::install_apk::ApkRoute::Sent)
     }
 
     /// Whether `peer` is currently reachable over ADB/USB from this computer.

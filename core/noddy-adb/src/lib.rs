@@ -237,9 +237,9 @@ pub async fn install_apk(
     let mut file = tokio::fs::File::open(apk_path).await.map_err(AdbError::Io)?;
     tokio::io::copy(&mut file, &mut stream).await.map_err(AdbError::Io)?;
     stream.flush().await.map_err(AdbError::Io)?;
-
-    // Shut down the write half so `pm` knows the APK is complete.
-    stream.shutdown().await.map_err(AdbError::Io)?;
+    // No shutdown of the write half: `-S` tells `pm` how many bytes come, and
+    // the ADB server treats a half-close as closing the whole stream, which
+    // can lose `pm`'s answer. `adb install` doesn't half-close either.
 
     // Read the response (pm install prints "Success" or "Failure [...]").
     let mut output = String::new();

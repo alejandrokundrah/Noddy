@@ -27,6 +27,7 @@ internal object TransferNotifications {
     private const val CHANNEL_PROGRESS = "transfers"
     private const val CHANNEL_RECEIVED = "received"
     private const val SENT_TIMEOUT_MS = 8_000L
+    private const val APK_MIME = "application/vnd.android.package-archive"
     const val ACTION_CANCEL = "app.noddy.action.CANCEL_TRANSFER"
     const val EXTRA_ID = "transfer"
 
@@ -130,6 +131,10 @@ internal object TransferNotifications {
     fun received(context: Context, transfer: Transfer, files: List<ReceivedFiles.Published>, pcName: String) {
         if (files.isEmpty()) return
         val first = files[0]
+        if (transfer.installOnArrival && files.size == 1 && first.name.endsWith(".apk", ignoreCase = true)) {
+            offerInstall(context, transfer, first, pcName)
+            return
+        }
         val isHandoffDoc = transfer.openOnArrival &&
             files.size == 1 &&
             transfer.files.toInt() == 1 &&
@@ -169,6 +174,33 @@ internal object TransferNotifications {
             builder.addAction(0, context.getString(R.string.clip_action_open), tap)
         }
         post(context, idOf(transfer), builder.build())
+    }
+
+    /**
+     * An app the PC sent to install: Android's own install screen opens for it
+     * (it asks to allow installs from Noddy the first time, and always asks
+     * before installing). In the background Android won't open it, so the
+     * notification opens it when tapped.
+     */
+    private fun offerInstall(context: Context, transfer: Transfer, apk: ReceivedFiles.Published, pcName: String) {
+        val install = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(apk.uri, APK_MIME)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        runCatching { context.startActivity(install) }
+        val tap = PendingIntent.getActivity(
+            context, idOf(transfer), install,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val from = pcName.ifEmpty { context.getString(R.string.your_pc) }
+        val notification = NotificationCompat.Builder(context, CHANNEL_RECEIVED)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.apk_install_title, apk.name))
+            .setContentText(context.getString(R.string.apk_install_from, from))
+            .setContentIntent(tap)
+            .addAction(0, context.getString(R.string.apk_install_action), tap)
+            .setAutoCancel(true)
+            .build()
+        post(context, idOf(transfer), notification)
     }
 
     /** A send from the phone arrived: a quiet confirmation that clears itself. */

@@ -1085,6 +1085,7 @@ async fn handle_prepare_upload(
         recording: false,
         markers: Vec::new(),
         open_on_arrival: false,
+        install_on_arrival: false,
     };
 
     let cancel = CancellationToken::new();
@@ -1458,6 +1459,7 @@ pub(crate) async fn send_files(
         recording: false,
         markers: Vec::new(),
         open_on_arrival: false,
+        install_on_arrival: false,
     };
 
     let cancel = CancellationToken::new();

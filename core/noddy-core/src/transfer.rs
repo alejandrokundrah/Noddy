@@ -122,6 +122,9 @@ pub struct Transfer {
     /// True when the sender handed off a single document that should open with
     /// the default app once it arrives (`docs/protocol/files.md`).
     pub open_on_arrival: bool,
+    /// True when this is a single `.apk` the receiving phone offers to install
+    /// once it arrives (`docs/protocol/install-apk.md`); its user confirms there.
+    pub install_on_arrival: bool,
 }
 
 /// Never prints file names (protocol v0 §11).
@@ -138,6 +141,7 @@ impl std::fmt::Debug for Transfer {
             .field("recording", &self.recording)
             .field("markers", &self.markers.len())
             .field("open_on_arrival", &self.open_on_arrival)
+            .field("install_on_arrival", &self.install_on_arrival)
             .finish()
     }
 }
@@ -463,6 +467,25 @@ pub(crate) async fn send_photos_files(
     send_inner(shared, peer, files, false, true, Vec::new(), false).await
 }
 
+/// Starts sending an Android app (`.apk`) for the phone to install once it
+/// arrives (`docs/protocol/install-apk.md`): Android asks the phone's user
+/// before installing anything. Needs a phone that offers
+/// [`files::APK_INSTALL`]; progress arrives as [`NodeEvent::Transfer`].
+/// Returns the transfer's ID.
+pub(crate) async fn send_apk_install(
+    shared: &Arc<Shared>,
+    peer: DeviceId,
+    file: OutgoingFile,
+) -> Result<String> {
+    if file.folder.is_some() || !files::is_apk_name(&file.name) {
+        return Err(Error::Protocol("only an .apk file can be installed".into()));
+    }
+    if !shared.store.get_peer(&peer)?.is_some_and(|p| p.caps.contains(files::APK_INSTALL)) {
+        return Err(Error::Unsupported);
+    }
+    send_inner(shared, peer, vec![file], false, false, Vec::new(), true).await
+}
+
 /// Starts sending a voice recording and its markers (`docs/protocol/recorder.md`);
 /// progress and the outcome arrive as [`NodeEvent::Transfer`]. Returns the transfer's ID.
 pub(crate) async fn send_recording(
@@ -639,6 +662,7 @@ async fn enqueue_outgoing(
             recording,
             markers: markers.clone(),
             open_on_arrival,
+            install_on_arrival: false,
         },
     )
     .map_err(|e| {
@@ -687,11 +711,20 @@ async fn enqueue_outgoing(
         recording,
         markers,
         open_on_arrival,
+        install_on_arrival: false,
     };
     shared.emit(NodeEvent::QueueChanged);
     shared.emit(NodeEvent::Transfer(transfer));
     shared.queue_notify.notify_waiters();
     Ok(id)
+}
+
+/// The timeline's detail for an app sent to be installed.
+const APP_INSTALL_DETAIL: &str = "App to install";
+
+/// Whether a transfer can be an app install: one `.apk`, not in a folder, not a recording.
+fn installable(recording: bool, entries: &[FileEntry]) -> bool {
+    !recording && entries.len() == 1 && entries[0].folder.is_none() && files::is_apk_name(&entries[0].name)
 }
 
 fn failure_reason_string(failure: &TransferFailure) -> String {
@@ -743,6 +776,7 @@ pub(crate) async fn deliver_queued_files(
         recording,
         markers: markers.clone(),
         open_on_arrival,
+        install_on_arrival: false,
     };
 
     let (cancel, mut pause_rx) = shared.ensure_transfer_control(&item.id, peer, Direction::Outgoing);
@@ -1026,13 +1060,13 @@ async fn send_inner(
     recording: bool,
     is_photo: bool,
     markers: Vec<RecordingMarker>,
-    open_on_arrival: bool,
+    install_on_arrival: bool,
 ) -> Result<String> {
     if files.is_empty() || files.len() > files::MAX_FILES || (recording && files.len() != 1) {
         return Err(Error::Protocol("send between 1 and 5000 files".into()));
     }
     if !shared.store.is_paired(&peer)? {
-        if !recording && !is_photo && shared.localsend.has_peer(&peer) {
+        if !recording && !is_photo && !install_on_arrival && shared.localsend.has_peer(&peer) {
             return crate::localsend::send_files(shared, peer, files).await;
         }
         return Err(Error::NotPaired);
@@ -1066,11 +1100,7 @@ async fn send_inner(
     }
     let entries: Vec<FileEntry> = opened.iter().map(|(entry, _)| entry.clone()).collect();
     let id = new_id();
-    let open_on_arrival = open_on_arrival
-        && !recording
-        && entries.len() == 1
-        && entries[0].folder.is_none()
-        && crate::handoff::is_safe_handoff_document(&entries[0].name);
+    let install_on_arrival = install_on_arrival && installable(recording, &entries);
     // The whole offer has to fit in one frame.
     let offer = Envelope::new(
         files::OFFER,
@@ -1079,7 +1109,8 @@ async fn send_inner(
             files: entries.clone(),
             recording,
             markers: markers.clone(),
-            open_on_arrival,
+            open_on_arrival: false,
+            install_on_arrival,
         },
     )
     .map_err(|e| Error::Protocol(e.to_string()))?;
@@ -1097,11 +1128,12 @@ async fn send_inner(
         state: TransferState::Waiting,
         recording,
         markers,
-        open_on_arrival,
+        open_on_arrival: false,
+        install_on_arrival,
     };
     let id = transfer.id.clone();
-    let tl_detail = if open_on_arrival {
-        "Handoff document".into()
+    let tl_detail = if install_on_arrival {
+        APP_INSTALL_DETAIL.into()
     } else {
         transfer_timeline_detail(&entries, recording, &transfer.markers)
     };
@@ -1257,6 +1289,7 @@ async fn attempt(
         recording: reporter.transfer.recording,
         markers: reporter.transfer.markers.clone(),
         open_on_arrival: reporter.transfer.open_on_arrival,
+        install_on_arrival: reporter.transfer.install_on_arrival,
     };
     let (Ok(header), Ok(offer)) =
         (Envelope::new(types::STREAM, &header), Envelope::new(files::OFFER, &offer))
@@ -1656,6 +1689,10 @@ async fn receive(shared: Arc<Shared>, peer: DeviceId, mut send: SendStream, mut 
         && offer.files.len() == 1
         && offer.files[0].folder.is_none()
         && crate::handoff::is_safe_handoff_document(&offer.files[0].name);
+    // Only a phone that installs apps acts on it; anything else saves the file.
+    let install_on_arrival = offer.install_on_arrival
+        && shared.we_offer(files::APK_INSTALL)
+        && installable(offer.recording, &offer.files);
     let transfer = Transfer {
         id: offer.id.clone(),
         device: peer,
@@ -1668,6 +1705,7 @@ async fn receive(shared: Arc<Shared>, peer: DeviceId, mut send: SendStream, mut 
         recording: offer.recording,
         markers: offer.markers.clone(),
         open_on_arrival,
+        install_on_arrival,
     };
     let mut reporter = Reporter::new(shared.clone(), transfer);
     reporter.set(TransferState::Running);
@@ -1708,6 +1746,8 @@ async fn receive(shared: Arc<Shared>, peer: DeviceId, mut send: SendStream, mut 
                         1 => "Photo".into(),
                         n => format!("{n} photos"),
                     }
+                } else if install_on_arrival {
+                    APP_INSTALL_DETAIL.into()
                 } else if open_on_arrival {
                     "Handoff document".into()
                 } else {
