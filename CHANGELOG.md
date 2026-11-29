@@ -23,6 +23,15 @@ change things that need a step from you, and its notes say so.
 
 ### Fixed
 
+- **Extended display on a Windows PC no longer fails with "display mode
+  rejected".** With no spare monitor, Noddy picked a disconnected output and
+  could not give it a size. It now uses a virtual display like TwinDesk does:
+  the first time, Noddy downloads the Virtual Display Driver (MIT, signed by
+  SignPath Foundation; checked against a pinned checksum and its signature)
+  and installs it after one Windows administrator prompt. After that the
+  virtual monitor is switched on when an extended display starts and off when
+  it ends, with no prompt. Not on Windows on ARM, which accepts only
+  Microsoft-signed display drivers.
 - **Using another computer's camera works on more cameras.** Noddy asked a
   camera for one exact format and gave up when it wasn't listed, so some
   cameras failed with "Catastrophic failure (0x8000FFFF)". It now takes the

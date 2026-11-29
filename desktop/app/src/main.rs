@@ -145,14 +145,25 @@ impl Platform for DesktopPlatform {
         {
             return Err("unsupported mirror session on PC".into());
         }
-        // An extended display needs a monitor to extend onto: a spare or virtual
-        // one. Say so now, rather than ending the other computer's window with
-        // no reason.
+        // An extended display needs a monitor to extend onto. With none, set up
+        // the virtual display driver (one Windows prompt) and say so now, rather
+        // than ending the other computer's window with no reason.
         #[cfg(windows)]
         if options.extended_display && !win::virtual_display::is_available() {
+            std::thread::spawn(|| match win::virtual_display::install_driver() {
+                Ok(()) => bridge::app::show_message(i18n::tr!(
+                    "PcSharing",
+                    "The virtual display is ready. Start the extended display again."
+                )),
+                Err(e) => bridge::app::show_message(i18n::tr!(
+                    "PcSharing",
+                    "Couldn't set up a virtual display: %1",
+                    e
+                )),
+            });
             let reason = i18n::tr!(
                 "PcSharing",
-                "This computer has no spare or virtual display to extend onto. Connect a second display or install an Indirect Display Driver."
+                "This computer has no virtual display yet. Noddy is setting one up: approve the Windows prompt, then start the extended display again."
             );
             bridge::app::show_message(reason.clone());
             return Err(reason);
