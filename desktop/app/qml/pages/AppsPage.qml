@@ -14,6 +14,23 @@ Item {
     readonly property var feature: AppController.capsRevision >= 0 && deviceId.length > 0
         ? AppController.featureState(deviceId, "mirroring.app_windows") : ({})
     readonly property bool available: feature.state === "available" || feature.state === "partial"
+    // Apps open from phones; another computer has none to open here.
+    readonly property bool notAPhone: feature.state === "unsupported" && feature.reason === "deviceKinds"
+
+    // Why apps can't open here, in words (the feature's reason is a key).
+    function unavailableText() {
+        const reason = String(page.feature.reason || "")
+        if (reason === "deviceKinds")
+            return qsTr("%1 isn't a phone. Pick a phone to open its apps in windows on this PC.").arg(page.deviceName)
+        if (reason === "notOnThisDevice")
+            return qsTr("Opening apps in windows isn't supported on this phone.")
+        if (reason.indexOf("android:") === 0)
+            return qsTr("Opening apps in windows needs Android %1 or later on the phone.").arg(reason.slice(8))
+        if (reason.indexOf("windows:") === 0)
+            return qsTr("Opening apps in windows needs a newer version of Windows on this PC.")
+        return reason.length > 0 ? reason
+            : qsTr("Set up Wireless debugging in Noddy on the phone to open its apps here.")
+    }
 
     readonly property var apps: {
         if (Mirror.appsDevice !== deviceId)
@@ -76,7 +93,7 @@ Item {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
             role: "title"
-            text: page.deviceId.length === 0 ? qsTr("Phone apps")
+            text: page.deviceId.length === 0 || page.notAPhone ? qsTr("Phone apps")
                 : qsTr("Open %1's apps here").arg(page.deviceName)
         }
         Txt {
@@ -87,13 +104,11 @@ Item {
             muted: true
             text: page.deviceId.length === 0
                 ? qsTr("Pair your phone to open its apps in windows on this PC.")
-                : page.feature.reason === "notOnThisDevice"
-                    ? qsTr("Opening apps in windows isn't supported on this phone.")
-                    : (page.feature.reason || qsTr("Set up Wireless debugging in Noddy on the phone to open its apps here."))
+                : page.unavailableText()
         }
         LockChip {
             anchors.horizontalCenter: parent.horizontalCenter
-            visible: page.deviceId.length > 0 && label.length > 0
+            visible: page.deviceId.length > 0 && !page.notAPhone && label.length > 0
             feature: page.feature
         }
     }
