@@ -53,7 +53,7 @@ Switch to **Presentation** mode when giving a talk or slideshow:
 
 In **Remote**, choose **Second screen**. Your Windows PC adds an extra monitor the
 shape of your phone or tablet's screen and shows it there, so you can drag
-windows onto it. Touch works as a mouse on that monitor, and a pen works too.
+windows onto it. Touch works as a mouse on that monitor.
 It needs the same permissions as **Screen**, and a Windows PC with Noddy
 sharing on. Leaving the mode (or closing Remote) removes the extra monitor.
 The monitor is as sharp as the connection allows: a tablet on the same Wi-Fi as the PC works best.
