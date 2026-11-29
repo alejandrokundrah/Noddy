@@ -358,7 +358,7 @@ impl Camera {
         if devices.is_empty() {
             return Err("no camera found (only Noddy's virtual webcam is here)".into());
         }
-        let mut last = "no camera could be opened".to_owned();
+        let mut failures: Vec<String> = Vec::new();
         for activate in devices {
             let name = Self::friendly_name(&activate);
             // SAFETY: activating and configuring a device the system listed.
@@ -380,11 +380,12 @@ impl Camera {
                 }
                 Err(e) => {
                     tracing::warn!(%name, error = %e, "this camera could not be opened");
-                    last = format!("{name}: {e}");
+                    let name = if name.is_empty() { "a camera".to_owned() } else { name };
+                    failures.push(format!("{name}: {e}"));
                 }
             }
         }
-        Err(last)
+        Err(failures.join("; "))
     }
 
     /// The camera's name as Windows shows it; empty if it has none.
