@@ -26,6 +26,7 @@ pub mod install_apk;
 pub mod localsend;
 mod media;
 pub mod mic;
+pub(crate) mod shell;
 mod mirror;
 mod node;
 mod notifications;
@@ -80,6 +81,7 @@ pub use localsend::{
 };
 pub use media::{MediaAction, MediaError};
 pub use mic::{MicSink, TOGGLE as MIC_TOGGLE};
+pub use shell::TOGGLE as SHELL_TOGGLE;
 pub use mirror::{MirrorSend, MirrorSink, MirrorStream, PC_MIRROR_TOGGLE};
 pub use noddy_protocol::messages::clip::{
     IMAGE_TYPES as CLIP_IMAGE_TYPES, MAX_IMAGE_BYTES as CLIP_MAX_IMAGE_BYTES,
@@ -111,6 +113,7 @@ pub use noddy_protocol::{
         is_valid_storage_id, is_valid_storage_name, is_valid_storage_path, magic_packet,
         media_watch::{MAX_READ as MEDIA_WATCH_MAX_READ, STREAM as MEDIA_STREAM, WATCH as MEDIA_WATCH},
         mic::{LISTEN as MIC_LISTEN, STREAM as MIC_STREAM},
+        shell::HOST as SHELL_HOST,
         mirror::{
             AUDIO as MIRROR_AUDIO, AUDIO_PLAYBACK as MIRROR_AUDIO_PLAYBACK, AV1 as MIRROR_AV1,
             CAPTURE as MIRROR_CAPTURE, EXTENDED_DISPLAY as MIRROR_EXTENDED_DISPLAY, H264 as MIRROR_H264,

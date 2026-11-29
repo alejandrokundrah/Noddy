@@ -180,6 +180,10 @@ pub(crate) struct Shared {
     pub(crate) webcam_stops: Mutex<HashMap<DeviceId, Arc<tokio::sync::Notify>>>,
     /// Stop signals for phone microphone streams arriving here, by phone.
     pub(crate) mic_stops: Mutex<HashMap<DeviceId, Arc<tokio::sync::Notify>>>,
+    /// Computers whose terminal this device opened (their output is accepted).
+    pub(crate) shell_clients: Mutex<std::collections::HashSet<DeviceId>>,
+    /// Computers that opened a terminal on this device.
+    pub(crate) shell_hosted: Mutex<std::collections::HashSet<DeviceId>>,
     /// Per-peer rate limiters and prompt state for remote input.
     pub(crate) remote: Mutex<crate::remote::RemoteState>,
     /// Per-peer prompt state and open folders for the storage service.
@@ -1591,6 +1595,8 @@ impl Node {
             watch_offers: Mutex::new(HashMap::new()),
             webcam_stops: Mutex::new(HashMap::new()),
             mic_stops: Mutex::new(HashMap::new()),
+            shell_clients: Mutex::new(std::collections::HashSet::new()),
+            shell_hosted: Mutex::new(std::collections::HashSet::new()),
             remote: Mutex::new(Default::default()),
             storage: Mutex::new(Default::default()),
             clipboard_history,
@@ -2805,6 +2811,47 @@ impl Node {
         self.shared.stop_mic(&peer);
         if let Ok(session) = self.connected(&peer) {
             let _ = crate::mic::stop(&session).await;
+        }
+    }
+
+    /// Opens a terminal on a paired computer (it must allow that with its
+    /// `shell` switch). Its output arrives through `Platform::shell_output`.
+    pub async fn shell_start(&self, peer: DeviceId, cols: u16, rows: u16) -> Result<()> {
+        let session = self.connected(&peer)?;
+        crate::shell::start(&self.shared, &session, cols, rows).await
+    }
+
+    /// Types into a terminal opened with [`Node::shell_start`].
+    pub async fn shell_input(&self, peer: DeviceId, data: Vec<u8>) -> Result<()> {
+        let session = self.connected(&peer)?;
+        crate::shell::input(&session, data).await
+    }
+
+    /// Resizes a terminal opened with [`Node::shell_start`].
+    pub async fn shell_resize(&self, peer: DeviceId, cols: u16, rows: u16) -> Result<()> {
+        let session = self.connected(&peer)?;
+        crate::shell::resize(&session, cols, rows).await
+    }
+
+    /// Closes a terminal opened with [`Node::shell_start`].
+    pub async fn shell_stop(&self, peer: DeviceId) {
+        self.shared.shell_clients.lock().unwrap_or_else(|e| e.into_inner()).remove(&peer);
+        if let Ok(session) = self.connected(&peer) {
+            let _ = crate::shell::stop(&session).await;
+        }
+    }
+
+    /// Sends what a terminal opened by `peer` printed, in order.
+    pub async fn shell_output(&self, peer: DeviceId, data: Vec<u8>) -> Result<()> {
+        let session = self.connected(&peer)?;
+        crate::shell::output(&self.shared, &session, data).await
+    }
+
+    /// Tells `peer` its terminal here ended.
+    pub async fn shell_exit(&self, peer: DeviceId, code: Option<i32>) {
+        self.shared.shell_hosted.lock().unwrap_or_else(|e| e.into_inner()).remove(&peer);
+        if let Ok(session) = self.connected(&peer) {
+            let _ = crate::shell::exit(&session, code).await;
         }
     }
 

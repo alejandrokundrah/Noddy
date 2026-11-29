@@ -180,6 +180,7 @@ Item {
         commands: qsTr("Run Deck shell commands"),
         remote_files: qsTr("Remote PC file access"),
         share_folders: qsTr("Let this computer browse my folders"),
+        shell: qsTr("Let this computer open a terminal on me"),
         drive: qsTr("Drive: keep one folder in sync")
     })
 
@@ -203,6 +204,7 @@ Item {
         commands: Icons.terminal,
         remote_files: Icons.globe,
         share_folders: Icons.folder,
+        shell: Icons.terminal,
         drive: Icons.folder
     })
 
@@ -210,6 +212,7 @@ Item {
         pc_mirror: qsTr("Allow this phone to view this PC's screen."),
         commands: qsTr("Only enable for a phone you trust."),
         share_folders: qsTr("Lets it look through your shared folders and download files. It can't change anything."),
+        shell: qsTr("Gives it a command line on this computer, with your account's rights. Only turn on for a computer you trust."),
         drive: qsTr("Keeps your NoddyDrive folder (in your home folder) the same on both computers, with no cloud. Turn it on on both. It can change files in that folder only. Deleting a file doesn't delete it on the other computer."),
         storage: qsTr("Shows what it shares as a drive in File Explorer. A computer has to share its folders with this one first.")
     })
@@ -225,7 +228,7 @@ Item {
         },
         {
             title: qsTr("Screen, camera & control"),
-            keys: ["media", "toggles", "mirroring", "pc_mirror", "webcam", "pc_actions", "remote_input", "commands"]
+            keys: ["media", "toggles", "mirroring", "pc_mirror", "webcam", "pc_actions", "remote_input", "commands", "shell"]
         }
     ]
 
@@ -255,7 +258,7 @@ Item {
     readonly property var allGroupedKeys: [
         "notifications", "messages", "calls", "contacts",
         "clipboard", "files", "share_folders", "drive", "photos", "recordings", "storage", "remote_files",
-        "media", "toggles", "mirroring", "pc_mirror", "webcam", "pc_actions", "remote_input", "commands"
+        "media", "toggles", "mirroring", "pc_mirror", "webcam", "pc_actions", "remote_input", "commands", "shell"
     ]
 
     FolderDialog {
@@ -1076,7 +1079,7 @@ Item {
                         readonly property bool isComputer: kind === "desktop" || kind === "laptop"
                                                            || (kind === "unknown" && os !== "" && os !== "android")
                         readonly property var computerToggles: ["clipboard", "files", "share_folders", "drive", "photos",
-                                                                "pc_mirror", "remote_input", "pc_actions", "storage"]
+                                                                "pc_mirror", "remote_input", "pc_actions", "storage", "shell"]
                         readonly property var toggles: {
                             if (AppController.capsRevision < 0 || AppController.togglesRevision < 0)
                                 return []

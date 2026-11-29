@@ -18,6 +18,7 @@ use noddy_core::{
     notify_limits,
 };
 use tokio::sync::broadcast::error::RecvError;
+mod remote_shell;
 
 #[derive(Parser, Debug)]
 #[command(name = "noddy", version, about = "Noddy command-line client")]
@@ -116,6 +117,8 @@ enum Command {
         #[arg(long)]
         off: bool,
     },
+    /// Open a terminal on a paired computer (it must allow this: its "terminal" switch).
+    Ssh { device: String },
     /// Tell a device where to reach this one (when discovery is blocked).
     Connect {
         device: String,
@@ -1821,6 +1824,12 @@ fn sample_storage_tree(root: &std::path::Path) {
 struct TerminalPlatform;
 
 impl Platform for TerminalPlatform {
+    fn shell_output(&self, _peer: &DeviceId, data: Vec<u8>) {
+        remote_shell::print(&data);
+    }
+    fn shell_exited(&self, _peer: &DeviceId, code: Option<i32>) {
+        remote_shell::ended(code);
+    }
     fn mic_requested(&self, peer: &DeviceId) -> std::result::Result<(), String> {
         let asks = MIC_ASKS.get().ok_or("not lending the microphone (run `mic`)")?;
         println!("{} asks for the microphone.", peer.short());
@@ -2716,6 +2725,11 @@ async fn run(cli: &Cli, node: &Node) -> Result<()> {
                     p.alias, p.device_type, p.protocol, p.ip, p.port, p.id
                 );
             }
+        }
+        Command::Ssh { device } => {
+            let id = resolve(node, device)?;
+            wait_until_online(node, id).await?;
+            remote_shell::run(node, id).await?;
         }
         Command::Ring { device, off } => {
             let id = resolve(node, device)?;

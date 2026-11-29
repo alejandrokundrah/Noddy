@@ -43,6 +43,10 @@ struct RecordingPlatform {
     mirror_reject: std::sync::atomic::AtomicBool,
     watch_offers: Mutex<Vec<String>>,
     mic_asks: Mutex<Vec<String>>,
+    /// What a terminal on this device was asked: "start 80x24", "input ...", "resize ...", "stop".
+    shell_asks: Mutex<Vec<String>>,
+    /// What a terminal this device opened got back: output, then "exit <code>".
+    shell_back: Mutex<Vec<String>>,
     mic: Arc<TestMicSink>,
     /// What a PC got of a phone's screen.
     screen: Arc<ScreenSink>,
@@ -168,6 +172,25 @@ impl Platform for RecordingPlatform {
     }
     fn mic_sink(&self, _peer: &noddy_core::DeviceId) -> Option<Arc<dyn noddy_core::MicSink>> {
         Some(self.mic.clone())
+    }
+    fn shell_start(&self, _peer: &noddy_core::DeviceId, cols: u16, rows: u16) -> Result<(), String> {
+        self.shell_asks.lock().unwrap().push(format!("start {cols}x{rows}"));
+        Ok(())
+    }
+    fn shell_input(&self, _peer: &noddy_core::DeviceId, data: &[u8]) {
+        self.shell_asks.lock().unwrap().push(format!("input {}", String::from_utf8_lossy(data)));
+    }
+    fn shell_resize(&self, _peer: &noddy_core::DeviceId, cols: u16, rows: u16) {
+        self.shell_asks.lock().unwrap().push(format!("resize {cols}x{rows}"));
+    }
+    fn shell_stop(&self, _peer: &noddy_core::DeviceId) {
+        self.shell_asks.lock().unwrap().push("stop".into());
+    }
+    fn shell_output(&self, _peer: &noddy_core::DeviceId, data: Vec<u8>) {
+        self.shell_back.lock().unwrap().push(String::from_utf8_lossy(&data).into_owned());
+    }
+    fn shell_exited(&self, _peer: &noddy_core::DeviceId, code: Option<i32>) {
+        self.shell_back.lock().unwrap().push(format!("exit {code:?}"));
     }
     fn mic_requested(&self, _peer: &noddy_core::DeviceId) -> Result<(), String> {
         self.mic_asks.lock().unwrap().push("start".into());
@@ -7449,4 +7472,48 @@ async fn desktop_control_needs_input_desktop_and_delivers_pointer_and_keys() {
         phone.node.remote_input(pc_id, RemoteInput::KeyEv { code: "KeyB".into(), down: true }).await,
         Err(Error::Denied)
     ));
+}
+
+/// A terminal on another computer: off until its user allows it, then input,
+/// size changes and output travel both ways, and ending it is told to both.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_computer_opens_a_terminal_on_another_only_when_allowed() {
+    use noddy_core::{DeviceKind, Error, SHELL_HOST};
+
+    let mut client = device_with("Laptop", DeviceKind::Laptop, &[]).await;
+    let mut host = device_with("Desktop", DeviceKind::Desktop, &[SHELL_HOST]).await;
+    pair_qr(&mut client, &mut host).await;
+    let (client_id, host_id) = (client.node.device_id(), host.node.device_id());
+
+    // Off by default: refused, and nothing was opened.
+    let denied = with_timeout("start while off", client.node.shell_start(host_id, 80, 24)).await;
+    assert!(matches!(denied, Err(Error::Denied)), "{denied:?}");
+    assert!(host.platform.shell_asks.lock().unwrap().is_empty());
+
+    // A size no terminal has is refused before it reaches the platform.
+    host.node.set_device_toggle(client_id, "shell", true).unwrap();
+    assert!(client.node.shell_start(host_id, 1, 1).await.is_err());
+    assert!(host.platform.shell_asks.lock().unwrap().is_empty());
+
+    with_timeout("start", client.node.shell_start(host_id, 100, 30)).await.unwrap();
+    client.node.shell_input(host_id, b"dir\r".to_vec()).await.unwrap();
+    client.node.shell_resize(host_id, 120, 40).await.unwrap();
+    host.node.shell_output(client_id, b"C:\\> ".to_vec()).await.unwrap();
+    host.node.shell_exit(client_id, Some(0)).await;
+
+    let deadline = tokio::time::Instant::now() + WAIT;
+    loop {
+        let asked = host.platform.shell_asks.lock().unwrap().clone();
+        let back = client.platform.shell_back.lock().unwrap().clone();
+        if asked.len() == 3 && back.len() == 2 {
+            assert_eq!(asked, ["start 100x30", "input dir\r", "resize 120x40"]);
+            assert_eq!(back, ["C:\\> ", "exit Some(0)"]);
+            break;
+        }
+        assert!(tokio::time::Instant::now() < deadline, "terminal traffic never arrived: {asked:?} {back:?}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    // A computer that never opened one can't push output into this one.
+    host.node.shell_output(client_id, b"late".to_vec()).await.expect_err("no terminal is open");
 }

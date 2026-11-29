@@ -27,6 +27,7 @@ pub mod net;
 pub mod share_target;
 pub mod notification_listener;
 pub mod shell;
+pub mod shell_session;
 pub mod shortcut;
 pub mod single_instance;
 pub mod smtc;
