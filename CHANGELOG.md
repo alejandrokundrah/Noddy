@@ -9,8 +9,9 @@ change things that need a step from you, and its notes say so.
 ### New
 
 - **Another computer's apps on the Apps page.** Pick a paired computer and
-  Apps lists the apps open on it; click one to see and control just that app in
-  a window of its own, sharp and full size. The other computer needs Share this
+  Apps lists everything installed on it, as in its Start menu's All apps; click
+  one to open it there and see and control just that app in a window of its
+  own, sharp and full size. An app that's already open shows its window. The other computer needs Share this
   PC's screen and Remote mouse, keyboard & Deck turned on for yours.
 - **Use an Android phone or tablet as a second screen.** In Remote, pick
   **Second screen**: your Windows PC adds a monitor shaped like the device's screen

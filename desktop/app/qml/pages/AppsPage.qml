@@ -3,8 +3,8 @@ import QtQuick
 import app.noddy
 
 // Apps: every app on the phone, to open one in a window of its own on this PC
-// (Elevated: the phone runs it on a display of its own), or the apps open on
-// another computer, to show and control one in a window here. Searchable;
+// (Elevated: the phone runs it on a display of its own), or the apps installed
+// on another computer, to open one there and control it in a window here. Searchable;
 // Enter opens the first match. Apps already open here are marked.
 Item {
     id: page
@@ -217,9 +217,9 @@ Item {
                 muted: true
                 text: page.loadState === "failed" ? Mirror.appsError
                     : page.loadState === "ready" ? (page.query.length > 0 ? qsTr("No apps match.")
-                        : page.isComputer ? qsTr("No apps are open on %1.").arg(page.deviceName)
+                        : page.isComputer ? qsTr("No apps found on %1.").arg(page.deviceName)
                         : qsTr("No apps to open."))
-                    : page.isComputer ? qsTr("Getting the apps open on %1…").arg(page.deviceName)
+                    : page.isComputer ? qsTr("Getting %1's apps…").arg(page.deviceName)
                     : qsTr("Getting the phone's apps…")
             }
             Button {
