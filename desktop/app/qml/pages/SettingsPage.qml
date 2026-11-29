@@ -2953,8 +2953,10 @@ Item {
                         ListRow {
                             width: parent.width
                             iconPath: Icons.signal
-                            title: qsTr("Connect over mobile data")
-                            description: qsTr("Stay connected over LTE/5G or relay when away from Wi-Fi.")
+                            title: qsTr("Connect over the internet")
+                            description: Pairing.internet === "restart"
+                                ? qsTr("Restart Noddy to finish turning this on.")
+                                : qsTr("Reach your phone over mobile data, and pair and connect with computers on other networks, anywhere. End-to-end encrypted; relayed only when a direct path fails.")
                             Toggle {
                                 checked: Preferences.awayMode
                                 onToggled: function(v) { Preferences.awayMode = v }

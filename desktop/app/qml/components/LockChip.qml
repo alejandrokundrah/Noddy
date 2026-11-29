@@ -19,7 +19,7 @@ Rectangle {
                  : s.target === "write_settings" ? qsTr("System settings")
                                                        : qsTr("Permission needed")
         case "enableAddon": return qsTr("Add-on")
-        case "enablePath": return qsTr("Connect over mobile data")
+        case "enablePath": return qsTr("Connect over the internet")
         case "enableToggle": return qsTr("Off")
         case "updateApp": return qsTr("Update app")
         case "askPeerToggle": return qsTr("Turn on on the other PC")
@@ -60,7 +60,7 @@ Rectangle {
         case "enableAddon":
             return qsTr("Open Settings › Camera & Audio to set up the Noddy virtual camera add-on.")
         case "enablePath":
-            return qsTr("Open Settings › Connection & About and turn on Connect over mobile data.")
+            return qsTr("Open Settings › Connection & About and turn on Connect over the internet.")
         case "enableToggle":
             return qsTr("This feature is turned off for this phone in Settings › Devices.")
         case "askPeerToggle":

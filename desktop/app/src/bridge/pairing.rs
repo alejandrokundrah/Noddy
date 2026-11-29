@@ -45,11 +45,18 @@ pub mod qobject {
         /// The pairing link behind the QR code, for another computer (which has no
         /// camera to scan it with) to paste into "Pair a computer".
         #[qproperty(QString, link)]
+        /// This computer's internet code (`1234-5678-9012`), for a computer on
+        /// another network to type into "Pair a computer"; empty when off.
+        #[qproperty(QString, internet_code)]
+        /// Connect over the internet: "off", "restart" (turned on since Noddy
+        /// started; it takes a restart) or "on".
+        #[qproperty(QString, internet)]
         /// The 6-digit code to compare, and the device it's shared with.
         #[qproperty(QString, code)]
         #[qproperty(QString, peer_name)]
         /// Why pairing failed: "rejected", "declined", "expired",
-        /// "unreachable" or "other".
+        /// "unreachable", "nocode" (no computer has that internet code),
+        /// "internetoff" or "other".
         #[qproperty(QString, failure)]
         /// Devices nearby in pairing mode: `[{ id, name }]`.
         #[qproperty(QList_QVariant, nearby)]
@@ -65,6 +72,9 @@ pub mod qobject {
         /// scanning its QR code).
         #[qinvokable]
         fn pair_link(self: Pin<&mut Pairing>, link: &QString);
+        /// Pairs over the internet with the computer showing this code.
+        #[qinvokable]
+        fn pair_code(self: Pin<&mut Pairing>, code: &QString);
         /// Answers the code comparison.
         #[qinvokable]
         fn confirm(self: Pin<&mut Pairing>, codes_match: bool);
@@ -84,6 +94,8 @@ pub struct PairingRust {
     qr_size: i32,
     expires_at: f64,
     link: QString,
+    internet_code: QString,
+    internet: QString,
     code: QString,
     peer_name: QString,
     failure: QString,
@@ -97,7 +109,7 @@ impl cxx_qt::Initialize for qobject::Pairing {
         self.as_mut().set_state(QString::from("idle"));
         super::subscribe(
             self.qt_thread(),
-            Changes::PAIRING | Changes::DISCOVERED | Changes::DEVICES,
+            Changes::PAIRING | Changes::DISCOVERED | Changes::DEVICES | Changes::PREFS,
             Self::refresh,
         );
     }
@@ -113,7 +125,10 @@ fn host_qr() {
     hub().update(|s| {
         if matches!(
             s.pairing,
-            PairingView::Comparing { .. } | PairingView::Confirmed { .. } | PairingView::Connecting { .. }
+            PairingView::Comparing { .. }
+                | PairingView::Confirmed { .. }
+                | PairingView::Connecting { .. }
+                | PairingView::Finding { .. }
         ) {
             skip = true;
             Changes::NONE
@@ -129,10 +144,19 @@ fn host_qr() {
         return;
     };
     core_host::spawn(async move {
-        let next = match node.pairing_start_qr().await {
-            Ok(uri) => {
-                PairingView::Hosting { uri: uri.to_uri(), expires_at: SystemTime::now() + QR_LIFETIME }
-            }
+        // With Connect over the internet on, the link comes with a code for
+        // computers on other networks.
+        let started = if node.internet_ready() {
+            node.pairing_start_code().await.map(|(uri, code)| (uri, Some(code)))
+        } else {
+            node.pairing_start_qr().await.map(|uri| (uri, None))
+        };
+        let next = match started {
+            Ok((uri, internet_code)) => PairingView::Hosting {
+                uri: uri.to_uri(),
+                expires_at: SystemTime::now() + QR_LIFETIME,
+                internet_code,
+            },
             Err(e) => {
                 tracing::warn!(error = %e, "can't start pairing");
                 PairingView::Failed(PairingFailure::Other(e.to_string()))
@@ -169,14 +193,15 @@ impl qobject::Pairing {
             PairingView::Idle => "idle",
             PairingView::Starting => "starting",
             PairingView::Hosting { .. } => "hosting",
-            PairingView::Connecting { .. } => "connecting",
+            PairingView::Connecting { .. } | PairingView::Finding { .. } => "connecting",
             PairingView::Comparing { .. } => "comparing",
             PairingView::Confirmed { .. } => "confirmed",
             PairingView::Paired { .. } => "paired",
             PairingView::Failed(_) => "failed",
         };
         match &view {
-            PairingView::Hosting { uri, expires_at } => {
+            PairingView::Hosting { uri, expires_at, internet_code } => {
+                self.as_mut().set_internet_code(QString::from(internet_code.as_deref().unwrap_or("")));
                 if self.shown_uri != *uri {
                     match qr::encode(uri) {
                         Ok(code) => {
@@ -191,6 +216,8 @@ impl qobject::Pairing {
                 let ms = expires_at.duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as f64;
                 self.as_mut().set_expires_at(ms);
             }
+            // "Connecting to 1234-5678-9012…" until the other computer's name is known.
+            PairingView::Finding { code } => self.as_mut().set_peer_name(QString::from(code)),
             PairingView::Comparing { code, .. } | PairingView::Confirmed { code, .. } => {
                 self.as_mut().set_code(QString::from(code));
             }
@@ -201,6 +228,8 @@ impl qobject::Pairing {
                     PairingFailure::Declined => "declined",
                     PairingFailure::Expired => "expired",
                     PairingFailure::Unreachable => "unreachable",
+                    PairingFailure::Other(why) if why == noddy_core::pair_code::CODE_NOT_FOUND => "nocode",
+                    PairingFailure::Other(why) if why == noddy_core::pair_code::INTERNET_OFF => "internetoff",
                     PairingFailure::Other(_) => "other",
                 };
                 self.as_mut().set_failure(QString::from(failure));
@@ -219,6 +248,12 @@ impl qobject::Pairing {
             list.append(QVariant::from(&item));
         }
         self.as_mut().set_nearby(list);
+        let internet = match core_host::node() {
+            Some(node) if node.internet_ready() => "on",
+            Some(node) if node.away_mode() => "restart",
+            _ => "off",
+        };
+        self.as_mut().set_internet(QString::from(internet));
         // Last, so QML reacting to the state sees the details already set.
         self.as_mut().set_state(QString::from(state));
     }
@@ -244,8 +279,39 @@ impl qobject::Pairing {
         });
     }
 
+    pub fn pair_code(self: Pin<&mut Self>, code: &QString) {
+        let Some(node) = core_host::node() else { return };
+        let Some(digits) = noddy_core::pair_code::normalize(&String::from(code)) else {
+            hub().update(|s| {
+                s.set_pairing(PairingView::Failed(PairingFailure::Other(
+                    noddy_core::pair_code::CODE_NOT_FOUND.into(),
+                )))
+            });
+            return;
+        };
+        let code = noddy_core::pair_code::format_code(&digits);
+        hub().update(|s| s.set_pairing(PairingView::Finding { code: code.clone() }));
+        core_host::spawn(async move {
+            // Failures arrive as pairing events too; this catches any that don't.
+            if let Err(e) = node.pairing_join_code(&code).await {
+                tracing::info!(error = %e, "pairing with an internet code ended");
+                hub().update(|s| match s.pairing {
+                    PairingView::Finding { .. } | PairingView::Connecting { .. } => {
+                        s.set_pairing(PairingView::Failed(PairingFailure::Unreachable))
+                    }
+                    _ => Changes::NONE,
+                });
+            }
+        });
+    }
+
     pub fn pair_link(mut self: Pin<&mut Self>, link: &QString) {
         let link = String::from(link).trim().to_owned();
+        // The same box takes an internet code.
+        if noddy_core::pair_code::normalize(&link).is_some() {
+            self.pair_code(&QString::from(&link));
+            return;
+        }
         let (Ok(uri), Some(node)) = (PairingUri::parse(&link), core_host::node()) else {
             hub().update(|s| {
                 s.set_pairing(PairingView::Failed(PairingFailure::Other("not a pairing link".into())))

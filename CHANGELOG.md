@@ -8,6 +8,14 @@ change things that need a step from you, and its notes say so.
 
 ### New
 
+- **Pair with a computer anywhere, with a code.** Turn on **Connect over the
+  internet** (Settings › Connection & About, formerly Connect over mobile data)
+  on both computers. On the pairing screen, **Pair a computer** now shows a
+  12-digit internet code: send it to your friend, they type it on theirs, and
+  the two computers pair over the internet, wherever they are. Remote control,
+  apps, files and the rest then work between them as on one network,
+  end-to-end encrypted. Turning the setting on takes effect after restarting
+  Noddy.
 - **Another computer's apps on the Apps page.** Pick a paired computer and
   Apps lists everything installed on it, as in its Start menu's All apps; click
   one to open it there and see and control just that app in a window of its
