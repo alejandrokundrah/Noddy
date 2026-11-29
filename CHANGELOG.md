@@ -23,6 +23,10 @@ change things that need a step from you, and its notes say so.
 
 ### Fixed
 
+- **Another computer's notifications showed "Notifications unavailable".**
+  The Home page checked the phone notification feature for every device, so a
+  paired computer that was sharing its notifications still read as unavailable
+  whenever none had arrived yet. It now checks the computer feature.
 - **Installing over USB** no longer risks losing Android's answer, which could
   make an install that worked look like it failed.
 
