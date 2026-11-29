@@ -1007,6 +1007,7 @@ mod tests {
         }
     }
 
+    #[cfg(windows)]
     #[test]
     fn media_keys_and_side_buttons_go_over_as_keys_the_other_side_knows() {
         for vk in [0xA6, 0xA7, 0xA8, 0xAD, 0xAE, 0xAF, 0xB0, 0xB1, 0xB2, 0xB3] {
