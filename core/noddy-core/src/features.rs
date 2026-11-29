@@ -386,6 +386,7 @@ pub const DEVICE_TOGGLES: &[(&str, bool)] = &[
     // Keeping one Drive folder in sync with another paired computer is
     // opt-in, per computer: it is the only place that computer can change files.
     ("drive", false),
+    ("shell", false),
 ];
 
 /// The default for a toggle, or `None` if no such toggle exists.

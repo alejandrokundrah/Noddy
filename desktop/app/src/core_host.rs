@@ -131,6 +131,8 @@ pub fn compute_capabilities(
         caps.push(noddy_core::RECORDER.into());
         #[cfg(windows)]
         {
+            // A paired computer can open a terminal here, once its user allows it.
+            caps.push(noddy_core::SHELL_HOST.into());
             caps.push(noddy_core::WEBCAM_VIRTUAL.into());
             if crate::webcam::supports_hevc() {
                 caps.push(noddy_core::WEBCAM_HEVC.into());
@@ -380,6 +382,17 @@ async fn run(data_dir: PathBuf, platform: Arc<dyn Platform>) {
                         peer_name
                     ));
                 }
+                // A computer that left, or was unpaired, loses its terminal here.
+                #[cfg(windows)]
+                match &event {
+                    noddy_core::NodeEvent::DeviceRemoved(device) => crate::win::shell_session::stop(device),
+                    noddy_core::NodeEvent::LinkChanged { device, link }
+                        if matches!(link, noddy_core::LinkState::Offline { .. }) =>
+                    {
+                        crate::win::shell_session::stop(device);
+                    }
+                    _ => {}
+                }
                 crate::notifications::apply(&event);
                 crate::media::on_event(&event);
                 crate::notifications::update_toasts(&event);
@@ -465,6 +478,8 @@ pub async fn refresh_wake() {
 
 /// Stops the node (telling connected devices) and the runtime.
 pub fn shutdown() {
+    #[cfg(windows)]
+    crate::win::shell_session::stop_all();
     let Some(host) = HOST.get() else { return };
     if let Some(node) = host.node.get().cloned() {
         let done =

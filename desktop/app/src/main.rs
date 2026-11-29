@@ -179,6 +179,33 @@ impl Platform for DesktopPlatform {
     ) -> Option<std::sync::Arc<dyn noddy_core::MirrorSink>> {
         mirror::sink(peer, session)
     }
+    fn shell_start(&self, peer: &noddy_core::DeviceId, cols: u16, rows: u16) -> Result<(), String> {
+        #[cfg(windows)]
+        return win::shell_session::start(*peer, cols, rows);
+        #[cfg(not(windows))]
+        {
+            let _ = (peer, cols, rows);
+            Err("terminals can only be opened on Windows computers for now".into())
+        }
+    }
+    fn shell_input(&self, peer: &noddy_core::DeviceId, data: &[u8]) {
+        #[cfg(windows)]
+        win::shell_session::input(peer, data);
+        #[cfg(not(windows))]
+        let _ = (peer, data);
+    }
+    fn shell_resize(&self, peer: &noddy_core::DeviceId, cols: u16, rows: u16) {
+        #[cfg(windows)]
+        win::shell_session::resize(peer, cols, rows);
+        #[cfg(not(windows))]
+        let _ = (peer, cols, rows);
+    }
+    fn shell_stop(&self, peer: &noddy_core::DeviceId) {
+        #[cfg(windows)]
+        win::shell_session::stop(peer);
+        #[cfg(not(windows))]
+        let _ = peer;
+    }
     fn mic_requested(&self, peer: &noddy_core::DeviceId) -> Result<(), String> {
         pc_sharing::mic_requested(peer)
     }

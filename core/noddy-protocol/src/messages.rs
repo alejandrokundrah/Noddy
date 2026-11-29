@@ -98,6 +98,12 @@ pub mod types {
     pub const ELEVATED_USB_READY: &str = "elevated.usb.ready";
     pub const MIC_START: &str = "mic.start";
     pub const MIC_STOP: &str = "mic.stop";
+    pub const SHELL_START: &str = "shell.start";
+    pub const SHELL_INPUT: &str = "shell.input";
+    pub const SHELL_OUTPUT: &str = "shell.output";
+    pub const SHELL_RESIZE: &str = "shell.resize";
+    pub const SHELL_STOP: &str = "shell.stop";
+    pub const SHELL_EXIT: &str = "shell.exit";
     pub const WEBCAM_START: &str = "webcam.start";
     pub const WEBCAM_STOP: &str = "webcam.stop";
     pub const WEBCAM_KEYFRAME: &str = "webcam.keyframe";
@@ -1898,6 +1904,67 @@ pub mod mic {
     pub const VERSION: u32 = 1;
     /// Stream reset code: the microphone stopped.
     pub const STOPPED: u32 = 13;
+}
+
+/// A terminal on another computer (`docs/protocol/shell.md`).
+pub mod shell {
+    /// Offered by computers that open a terminal for a paired computer.
+    pub const HOST: &str = "shell.host";
+    /// Most bytes in one `shell.input` or `shell.output` message.
+    pub const MAX_CHUNK: usize = 16 * 1024;
+    pub const MIN_COLS: u16 = 10;
+    pub const MAX_COLS: u16 = 500;
+    pub const MIN_ROWS: u16 = 2;
+    pub const MAX_ROWS: u16 = 300;
+}
+
+/// The size of a terminal, in characters (`shell.start`, `shell.resize`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShellSize {
+    pub cols: u16,
+    pub rows: u16,
+}
+
+impl ShellSize {
+    pub fn is_valid(&self) -> bool {
+        (shell::MIN_COLS..=shell::MAX_COLS).contains(&self.cols)
+            && (shell::MIN_ROWS..=shell::MAX_ROWS).contains(&self.rows)
+    }
+}
+
+/// Bytes typed into, or printed by, a terminal (`shell.input`, `shell.output`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShellData {
+    #[serde(with = "serde_bytes")]
+    pub data: Vec<u8>,
+}
+
+impl ShellData {
+    pub fn is_valid(&self) -> bool {
+        !self.data.is_empty() && self.data.len() <= shell::MAX_CHUNK
+    }
+}
+
+/// The terminal's program ended (`shell.exit`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShellExit {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<i32>,
+}
+
+#[cfg(test)]
+mod shell_tests {
+    use super::*;
+
+    #[test]
+    fn sizes_and_chunks_are_bounded() {
+        assert!(ShellSize { cols: 80, rows: 24 }.is_valid());
+        assert!(!ShellSize { cols: 0, rows: 24 }.is_valid());
+        assert!(!ShellSize { cols: 80, rows: 1000 }.is_valid());
+        assert!(ShellData { data: vec![b'a'] }.is_valid());
+        assert!(!ShellData { data: Vec::new() }.is_valid());
+        assert!(!ShellData { data: vec![0; shell::MAX_CHUNK + 1] }.is_valid());
+    }
 }
 
 #[cfg(test)]

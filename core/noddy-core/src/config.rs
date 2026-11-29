@@ -519,6 +519,29 @@ pub trait Platform: Send + Sync + 'static {
         None
     }
 
+    /// A paired computer asked for a terminal on this one and its user has
+    /// allowed that (the `shell` switch). Opens a command line of the size
+    /// asked for, whose output goes back with [`Node::shell_output`] and whose
+    /// end with [`Node::shell_exit`] (`docs/protocol/shell.md`).
+    fn shell_start(&self, _peer: &noddy_protocol::DeviceId, _cols: u16, _rows: u16) -> Result<(), String> {
+        Err("this device has no terminal to open".into())
+    }
+
+    /// Keys typed in a terminal opened by `peer`.
+    fn shell_input(&self, _peer: &noddy_protocol::DeviceId, _data: &[u8]) {}
+
+    /// A terminal opened by `peer` was resized.
+    fn shell_resize(&self, _peer: &noddy_protocol::DeviceId, _cols: u16, _rows: u16) {}
+
+    /// `peer` closed its terminal here (or its link dropped).
+    fn shell_stop(&self, _peer: &noddy_protocol::DeviceId) {}
+
+    /// What a terminal this device opened on `peer` printed.
+    fn shell_output(&self, _peer: &noddy_protocol::DeviceId, _data: Vec<u8>) {}
+
+    /// A terminal this device opened on `peer` ended, with its exit code if known.
+    fn shell_exited(&self, _peer: &noddy_protocol::DeviceId, _code: Option<i32>) {}
+
     /// A paired PC asked for this phone's microphone: ask the user, then
     /// stream with [`Node::mic_open`](crate::Node::mic_open).
     fn mic_requested(&self, _peer: &noddy_protocol::DeviceId) -> Result<(), String> {
