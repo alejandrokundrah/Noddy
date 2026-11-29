@@ -1374,4 +1374,7 @@
     <string name="home_dash_notice_offline">%1$s ist offline. Tippe, um ihn aufzuwecken oder die Verbindung zu prüfen.</string>
     <string name="home_dash_notice_background">Die Hintergrundverbindung ist aus. Tippe, um sie einzuschalten.</string>
     <string name="home_dash_notice_ok">Alles verbunden. Tippe für Übertragungen, Medien und mehr.</string>
+    <string name="apk_install_title">%1$s installieren?</string>
+    <string name="apk_install_from">Gesendet von %1$s · zum Installieren tippen</string>
+    <string name="apk_install_action">Installieren</string>
 </resources>

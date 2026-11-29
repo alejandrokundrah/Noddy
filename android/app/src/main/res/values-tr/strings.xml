@@ -1373,6 +1373,9 @@
     <string name="home_dash_notice_offline">%1$s çevrimdışı. Uyandırmak veya bağlantıyı kontrol etmek için dokunun.</string>
     <string name="home_dash_notice_background">Arka plan bağlantısı kapalı. Açmak için dokunun.</string>
     <string name="home_dash_notice_ok">Her şey bağlı. Aktarımlar, medya ve daha fazlası için dokunun.</string>
+    <string name="apk_install_title">%1$s yüklensin mi?</string>
+    <string name="apk_install_from">%1$s tarafından gönderildi · yüklemek için dokunun</string>
+    <string name="apk_install_action">Yükle</string>
 </resources>
 
 
