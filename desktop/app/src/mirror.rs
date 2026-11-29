@@ -752,6 +752,11 @@ pub(crate) fn merge_recent_apps(
 }
 
 fn record_recent(s: &mut State, device: &DeviceId, pkg: &str) {
+    // Another computer's app is one of its open windows (`win:<id>`), gone once
+    // it closes: nothing to open again later.
+    if pkg.starts_with("win:") {
+        return;
+    }
     let list = s.saved.recent.entry(device.to_string()).or_default();
     list.retain(|p| p != pkg);
     list.insert(0, pkg.to_owned());
@@ -887,16 +892,10 @@ pub fn start_app(device: DeviceId, pkg: String, label: String) {
     });
     let Some((window, (stay_awake, screen_off))) = window else { return };
     ffi::video_clear(&window.key());
+    let base = if crate::desktop_control::is_computer(&device) { COMPUTER_OPTIONS } else { OPTIONS };
     request(
         window,
-        MirrorStart {
-            audio: false,
-            session: window.session,
-            app: Some(pkg),
-            stay_awake,
-            screen_off,
-            ..OPTIONS
-        },
+        MirrorStart { audio: false, session: window.session, app: Some(pkg), stay_awake, screen_off, ..base },
     );
 }
 
