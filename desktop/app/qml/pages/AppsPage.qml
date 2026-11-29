@@ -3,16 +3,22 @@ import QtQuick
 import app.noddy
 
 // Apps: every app on the phone, to open one in a window of its own on this PC
-// (Elevated: the phone runs it on a display of its own). Searchable; Enter
-// opens the first match. Apps already open here are marked.
+// (Elevated: the phone runs it on a display of its own), or the apps open on
+// another computer, to show and control one in a window here. Searchable;
+// Enter opens the first match. Apps already open here are marked.
 Item {
     id: page
     property bool active: false
     property string deviceId
     property string deviceName
 
-    readonly property var feature: AppController.capsRevision >= 0 && deviceId.length > 0
+    readonly property var phoneFeature: AppController.capsRevision >= 0 && deviceId.length > 0
         ? AppController.featureState(deviceId, "mirroring.app_windows") : ({})
+    // Another computer's open apps (its windows), shown here one at a time.
+    readonly property var computerFeature: AppController.capsRevision >= 0 && deviceId.length > 0
+        ? AppController.featureState(deviceId, "desktop.app_windows") : ({})
+    readonly property bool isComputer: !!computerFeature.state && computerFeature.state !== "unsupported"
+    readonly property var feature: isComputer ? computerFeature : phoneFeature
     readonly property bool available: feature.state === "available" || feature.state === "partial"
     // Apps open from phones; another computer has none to open here.
     readonly property bool notAPhone: feature.state === "unsupported" && feature.reason === "deviceKinds"
@@ -28,6 +34,15 @@ Item {
             return qsTr("Opening apps in windows needs Android %1 or later on the phone.").arg(reason.slice(8))
         if (reason.indexOf("windows:") === 0)
             return qsTr("Opening apps in windows needs a newer version of Windows on this PC.")
+        if (page.isComputer) {
+            if (page.feature.action === "askPeerToggle")
+                return qsTr("On %1, open Settings › Devices, pick this computer and turn on Share this PC's screen and Remote mouse, keyboard & Deck.").arg(page.deviceName)
+            if (page.feature.action === "enableToggle")
+                return qsTr("Screen sharing is turned off for %1 in Settings › Devices.").arg(page.deviceName)
+            if (page.feature.action === "updateApp")
+                return qsTr("Update Noddy on %1 to open its apps here.").arg(page.deviceName)
+            return reason.length > 0 ? reason : qsTr("%1 can't share its apps right now.").arg(page.deviceName)
+        }
         return reason.length > 0 ? reason
             : qsTr("Set up Wireless debugging in Noddy on the phone to open its apps here.")
     }
@@ -37,8 +52,9 @@ Item {
             return []
         try { return JSON.parse(Mirror.apps) } catch (e) { return [] }
     }
+    // A computer's apps are its open windows, which don't last: no Recent.
     readonly property var recent: {
-        if (Mirror.appsDevice !== deviceId)
+        if (Mirror.appsDevice !== deviceId || isComputer)
             return []
         try { return JSON.parse(Mirror.recentApps) } catch (e) { return [] }
     }
@@ -64,11 +80,12 @@ Item {
         Mirror.startApp(deviceId, app.pkg, app.label)
     }
 
-    // Loads the list the first time the page shows for a phone; Refresh reloads it.
+    // Loads the list the first time the page shows for a phone, and every time
+    // for a computer (its open apps change); Refresh reloads it.
     function loadIfNeeded() {
         if (!active || !available || deviceId.length === 0)
             return
-        if (Mirror.appsDevice !== deviceId || Mirror.appsState === "" || Mirror.appsState === "failed")
+        if (isComputer || Mirror.appsDevice !== deviceId || Mirror.appsState === "" || Mirror.appsState === "failed")
             Mirror.loadApps(deviceId)
     }
     onActiveChanged: if (active) { loadIfNeeded(); search.forceActiveFocus() }
@@ -199,7 +216,10 @@ Item {
                 role: "body"
                 muted: true
                 text: page.loadState === "failed" ? Mirror.appsError
-                    : page.loadState === "ready" ? (page.query.length > 0 ? qsTr("No apps match.") : qsTr("No apps to open."))
+                    : page.loadState === "ready" ? (page.query.length > 0 ? qsTr("No apps match.")
+                        : page.isComputer ? qsTr("No apps are open on %1.").arg(page.deviceName)
+                        : qsTr("No apps to open."))
+                    : page.isComputer ? qsTr("Getting the apps open on %1…").arg(page.deviceName)
                     : qsTr("Getting the phone's apps…")
             }
             Button {
