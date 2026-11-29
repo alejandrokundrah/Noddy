@@ -16,7 +16,10 @@ val appVersionCode: Int = appVersion.substringBefore('-').split('.').map(String:
 
 android {
     namespace = "app.noddy.android"
-    compileSdk = 37
+    // Compose 1.13 needs platform 37.1 (a minor SDK release); targetSdk stays 37.
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
     ndkVersion = "30.0.16248370"
 
     defaultConfig {
