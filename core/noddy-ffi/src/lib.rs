@@ -753,6 +753,8 @@ pub enum Event {
     /// A paired PC started streaming its screen to this phone (`mirror` video stream config).
     PcMirrorConfig {
         id: String,
+        /// `0` for the PC's screen, [`SECOND_SCREEN`] for its extended monitor.
+        session: u32,
         codec: String,
         width: u32,
         height: u32,
@@ -760,6 +762,7 @@ pub enum Event {
     /// An encoded video frame arrived from a paired PC's screen stream.
     PcMirrorFrame {
         id: String,
+        session: u32,
         keyframe: bool,
         time_us: u64,
         data: Vec<u8>,
@@ -767,6 +770,7 @@ pub enum Event {
     /// A paired PC's screen stream ended.
     PcMirrorEnded {
         id: String,
+        session: u32,
     },
     /// The persistent outgoing send queue changed.
     QueueChanged,
@@ -2828,8 +2832,13 @@ pub trait EventListener: Send + Sync {
     fn on_event(&self, event: Event);
 }
 
+/// The session a PC's extended monitor (this phone or tablet as a second
+/// screen) streams on; `0` is the PC's own screen.
+pub const SECOND_SCREEN: u32 = 1;
+
 struct FfiMirrorSink {
     id: String,
+    session: u32,
     listener: Arc<dyn EventListener>,
 }
 
@@ -2843,6 +2852,7 @@ impl core::MirrorSink for FfiMirrorSink {
     fn config(&self, config: core::MirrorConfig) {
         self.listener.on_event(Event::PcMirrorConfig {
             id: self.id.clone(),
+            session: self.session,
             codec: config.codec,
             width: config.width,
             height: config.height,
@@ -2850,11 +2860,17 @@ impl core::MirrorSink for FfiMirrorSink {
     }
 
     fn packet(&self, keyframe: bool, time_us: u64, data: Vec<u8>) {
-        self.listener.on_event(Event::PcMirrorFrame { id: self.id.clone(), keyframe, time_us, data });
+        self.listener.on_event(Event::PcMirrorFrame {
+            id: self.id.clone(),
+            session: self.session,
+            keyframe,
+            time_us,
+            data,
+        });
     }
 
     fn ended(&self) {
-        self.listener.on_event(Event::PcMirrorEnded { id: self.id.clone() });
+        self.listener.on_event(Event::PcMirrorEnded { id: self.id.clone(), session: self.session });
     }
 }
 
@@ -3223,10 +3239,10 @@ impl core::Platform for PlatformAdapter {
         Ok(self.0.storage_delete(path.to_owned(), confirmed)?)
     }
     fn mirror_sink(&self, peer: &DeviceId, session: u32) -> Option<Arc<dyn core::MirrorSink>> {
-        if session != core::MIRROR_SCREEN {
+        if session != core::MIRROR_SCREEN && session != SECOND_SCREEN {
             return None;
         }
-        Some(Arc::new(FfiMirrorSink { id: peer.to_string(), listener: self.1.clone() }))
+        Some(Arc::new(FfiMirrorSink { id: peer.to_string(), session, listener: self.1.clone() }))
     }
 }
 
@@ -4118,6 +4134,61 @@ impl NoddyNode {
             height: None,
         };
         self.run(async move { Ok(node.mirror_start(id, options).await?) }).await
+    }
+
+    /// Asks a paired PC to make an extra monitor `width` x `height` and stream it to this
+    /// phone or tablet, which is then a second screen (`mirror.start` with
+    /// `extended_display`, session [`SECOND_SCREEN`]). Needs `mirror.extended_display`.
+    pub async fn start_pc_second_screen(
+        &self,
+        pc_id: String,
+        width: u32,
+        height: u32,
+        fps: u32,
+        bitrate: u32,
+    ) -> Result<()> {
+        let id = parse_id(&pc_id)?;
+        let node = self.node.clone();
+        let options = core::MirrorStart {
+            max_size: width.max(height),
+            fps,
+            bitrate,
+            audio: false,
+            session: SECOND_SCREEN,
+            app: None,
+            stay_awake: false,
+            screen_off: false,
+            watch: None,
+            sound_only: false,
+            extended_display: true,
+            width: Some(width),
+            height: Some(height),
+        };
+        self.run(async move { Ok(node.mirror_start(id, options).await?) }).await
+    }
+
+    /// Asks a paired PC for a fresh keyframe on `session` (`0`, or [`SECOND_SCREEN`]).
+    pub async fn request_pc_mirror_keyframe_for(&self, pc_id: String, session: u32) -> Result<()> {
+        let id = parse_id(&pc_id)?;
+        let node = self.node.clone();
+        self.run(async move {
+            node.mirror_keyframe(id, session).await;
+            Ok(())
+        })
+        .await
+    }
+
+    /// Sends touch, scroll, key, text or pen input to a paired PC's mirrored `session`.
+    pub async fn send_pc_mirror_input_for(
+        &self,
+        pc_id: String,
+        session: u32,
+        input: MirrorInputEvent,
+    ) -> Result<()> {
+        let id = parse_id(&pc_id)?;
+        let node = self.node.clone();
+        let input: core::MirrorInput = input.into();
+        self.run(async move { Ok(node.mirror_input(id, session, input).await?) }).await
     }
 
     /// Asks a paired PC for a fresh keyframe on its screen stream (`mirror.keyframe`).

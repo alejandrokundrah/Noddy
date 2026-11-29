@@ -49,6 +49,15 @@ Switch to **Presentation** mode when giving a talk or slideshow:
 - Tap **Start show** (`F5`), **End show** (`Esc`), or **Black screen** (`B`) to control PowerPoint, Google Slides, Keynote Web, or PDF presenters.
 - **Hold for laser pointer**: Press and hold the laser button to project a bright, accent-colored laser dot overlay onto your PC monitor that follows how you tilt your phone (via gyroscope) or drag your finger.
 
+#### Using your phone or tablet as a second screen
+
+In **Remote**, choose **Second screen**. Your Windows PC adds an extra monitor the
+shape of your phone or tablet's screen and shows it there, so you can drag
+windows onto it. Touch works as a mouse on that monitor, and a pen works too.
+It needs the same permissions as **Screen**, and a Windows PC with Noddy
+sharing on. Leaving the mode (or closing Remote) removes the extra monitor.
+The monitor is as sharp as the connection allows: a tablet on the same Wi-Fi as the PC works best.
+
 ### 2. Typing on Your Phone from Your PC Keyboard (Without Mirroring)
 
 When your phone is sitting on a stand next to your monitor and you just want to type a quick message or search on the phone using your physical PC keyboard without opening a screen-mirroring window:

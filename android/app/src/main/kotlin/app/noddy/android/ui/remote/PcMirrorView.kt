@@ -99,6 +99,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.noddy.android.R
 import app.noddy.android.core.Core
+import app.noddy.android.core.SECOND_SCREEN
 import app.noddy.android.ui.theme.LocalReducedMotion
 import app.noddy.core.MirrorInputEvent
 import app.noddy.core.TouchPhase
@@ -303,6 +304,9 @@ private fun isSystemAutoRotateOn(context: Context): Boolean =
  *
  * With [watch] (Play on phone), it shows what that PC player plays instead, full screen,
  * and sends the PC nothing: a tap calls [onTap].
+ *
+ * With [secondScreen], the PC adds a monitor shaped like this screen and shows it here,
+ * so this phone or tablet is an extra display for it.
  */
 @Composable
 fun PcMirrorView(
@@ -314,6 +318,7 @@ fun PcMirrorView(
     onFullScreenChange: (Boolean) -> Unit = {},
     watch: String? = null,
     onTap: () -> Unit = {},
+    secondScreen: Boolean = false,
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -525,8 +530,19 @@ fun PcMirrorView(
     val maxSize = if (highQuality) 1920 else 1280
     val bitrate = if (highQuality) 8_000_000 else 4_000_000
 
-    LaunchedEffect(pcId, maxSize, bitrate) {
+    LaunchedEffect(pcId, maxSize, bitrate, secondScreen) {
         hasRenderedFrame = false
+        if (secondScreen) {
+            // A monitor with this screen's shape (long side across), at most `maxSize` wide.
+            val density = configuration.densityDpi / 160f
+            val longSide = maxOf(configuration.screenWidthDp, configuration.screenHeightDp) * density
+            val shortSide = minOf(configuration.screenWidthDp, configuration.screenHeightDp) * density
+            val scale = minOf(1f, maxSize / longSide)
+            val width = ((longSide * scale).toInt() / 2 * 2).coerceAtLeast(320)
+            val height = ((shortSide * scale).toInt() / 2 * 2).coerceAtLeast(240)
+            core.startPcSecondScreen(pcId, width, height, fps = 30, bitrate = bitrate)
+            return@LaunchedEffect
+        }
         android.util.Log.i(
             "PcMirrorView",
             "startPcMirror maxSize=$maxSize fps=30 bitrate=$bitrate",
@@ -534,10 +550,10 @@ fun PcMirrorView(
         core.startPcMirror(pcId, maxSize = maxSize, fps = 30, bitrate = bitrate, watch = watch)
     }
 
-    DisposableEffect(pcId) {
+    DisposableEffect(pcId, secondScreen) {
         onDispose {
             android.util.Log.i("PcMirrorView", "stopPcMirror")
-            core.stopPcMirror(pcId)
+            core.stopPcMirror(pcId, if (secondScreen) SECOND_SCREEN else 0)
         }
     }
 

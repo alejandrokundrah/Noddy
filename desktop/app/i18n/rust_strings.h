@@ -500,7 +500,6 @@ static const char *const noddy_rust_strings[] = {
     QT_TRANSLATE_NOOP("Timeline", "With %1"), // desktop/app/src/bridge/timeline.rs
     QT_TRANSLATE_NOOP("Timeline", "device"), // desktop/app/src/bridge/timeline.rs
     QT_TRANSLATE_NOOP("Transfers", "Accept in Noddy to save to Downloads\\Noddy"), // desktop/app/src/transfers.rs
-    QT_TRANSLATE_NOOP("Transfers", "Connect this phone over USB with USB debugging enabled to install APKs."), // desktop/app/src/transfers.rs
     QT_TRANSLATE_NOOP("Transfers", "Couldn't install %1: %2"), // desktop/app/src/transfers.rs
     QT_TRANSLATE_NOOP("Transfers", "Files are turned off for that device."), // desktop/app/src/transfers.rs
     QT_TRANSLATE_NOOP("Transfers", "From %1, opened from Downloads\\Noddy"), // desktop/app/src/transfers.rs
@@ -509,8 +508,10 @@ static const char *const noddy_rust_strings[] = {
     QT_TRANSLATE_NOOP("Transfers", "Installing %1 on %2…"), // desktop/app/src/transfers.rs
     QT_TRANSLATE_NOOP("Transfers", "Nearby device"), // desktop/app/src/transfers.rs
     QT_TRANSLATE_NOOP("Transfers", "Phone"), // desktop/app/src/transfers.rs
+    QT_TRANSLATE_NOOP("Transfers", "Sending %1 to %2. Tap Install on the phone when it arrives."), // desktop/app/src/transfers.rs
     QT_TRANSLATE_NOOP("Transfers", "That's too many files to send at once."), // desktop/app/src/transfers.rs
     QT_TRANSLATE_NOOP("Transfers", "There's nothing to send in there."), // desktop/app/src/transfers.rs
+    QT_TRANSLATE_NOOP("Transfers", "Update Noddy on this phone to install apps from here, or connect it over USB with USB debugging on."), // desktop/app/src/transfers.rs
     QT_TRANSLATE_NOOP("Updater", "Couldn't check for updates. Check your internet connection."), // desktop/app/src/updater.rs
     QT_TRANSLATE_NOOP("Updater", "Noddy %1 is available"), // desktop/app/src/updater.rs
     QT_TRANSLATE_NOOP("Updater", "Noddy %1 is available."), // desktop/app/src/updater.rs
