@@ -320,7 +320,7 @@ impl Camera {
     fn open(width: u32, height: u32, fps: u32) -> Result<Camera, String> {
         use windows::Win32::{
             Media::MediaFoundation::{
-                IMFActivate, IMFAttributes, IMFMediaSource, MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE,
+                IMFActivate, IMFAttributes, MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE,
                 MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_GUID, MFCreateAttributes, MFEnumDeviceSources,
             },
             System::Com::CoTaskMemFree,
