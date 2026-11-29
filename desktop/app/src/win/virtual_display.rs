@@ -17,13 +17,33 @@ use windows::{
     core::PCWSTR,
 };
 
+use std::{
+    os::windows::process::CommandExt,
+    path::PathBuf,
+    process::Command,
+    sync::atomic::{AtomicBool, Ordering},
+    time::{Duration, Instant},
+};
+
 use super::desktop_input::{ScreenRect, primary_monitor};
+
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+/// The Virtual Display Driver (MIT, signed by SignPath Foundation), the driver
+/// package only. Its "x86" build is the 64-bit one.
+const DRIVER_URL: &str = "https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/download/25.7.23/VirtualDisplayDriver-x86.Driver.Only.zip";
+const DRIVER_SHA256: &str = "E24210692B442B39AF763536330CE78B423F19342B7A7792C26DE3944E418B3A";
+const SETUP_SCRIPT: &str = include_str!("virtual_display_setup.ps1");
+const TASK_ON: &str = "\\Noddy\\Display on";
+const TASK_OFF: &str = "\\Noddy\\Display off";
+static INSTALLING: AtomicBool = AtomicBool::new(false);
 
 /// A virtual or secondary extended monitor attached for an extended display session.
 pub struct VirtualMonitor {
     device_name: Vec<u16>,
     rect: ScreenRect,
     attached_by_us: bool,
+    /// The driver's monitor was switched on for this session, so it is switched off after.
+    enabled_by_us: bool,
 }
 
 impl VirtualMonitor {
@@ -65,34 +85,213 @@ impl Drop for VirtualMonitor {
                 let _ = ChangeDisplaySettingsExW(PCWSTR::null(), None, None, CDS_RESET, None);
             }
         }
+        if self.enabled_by_us {
+            let _ = switch(false);
+        }
     }
 }
 
-/// Returns `true` if a secondary or Indirect Display (IddCx) adapter is present
-/// on this Windows PC that can be used as an extended monitor.
-#[allow(dead_code)]
+/// Returns `true` if this PC can give an extended display: a virtual or
+/// secondary monitor is there, or the virtual display driver is installed
+/// (it is switched on for the session).
 pub fn is_available() -> bool {
-    find_extended_device().is_some()
+    find_extended_device().is_some() || driver_installed()
 }
 
-/// Attaches (or reuses) a secondary/virtual extended monitor at `width` x `height`
+/// Attaches (or reuses) a virtual or secondary monitor at `width` x `height`
 /// positioned immediately to the right of the primary monitor.
 pub fn acquire(width: u32, height: u32) -> Result<VirtualMonitor, String> {
     let w = width.clamp(320, 3840);
     let h = height.clamp(240, 2160);
-    let (device_name, was_active) = find_extended_device().ok_or_else(|| {
-        "No virtual or secondary display adapter is available on this PC. Install a Windows Indirect Display Driver (IddCx) or connect a secondary display.".to_owned()
-    })?;
+    let mut enabled_by_us = false;
+    let (device_name, was_active) = match find_extended_device() {
+        Some(found) => found,
+        None => {
+            if !driver_installed() {
+                return Err(
+                    "This computer has no virtual display yet. Noddy is setting one up: approve the Windows prompt, then start the extended display again."
+                        .to_owned(),
+                );
+            }
+            // The driver's monitor is off between sessions: switch it on and wait for Windows to list it.
+            switch(true)?;
+            enabled_by_us = true;
+            let until = Instant::now() + Duration::from_secs(20);
+            loop {
+                if let Some(found) = find_extended_device() {
+                    break found;
+                }
+                if Instant::now() > until {
+                    let _ = switch(false);
+                    return Err(
+                        "The virtual display didn't appear. Try again, or restart this computer.".to_owned()
+                    );
+                }
+                std::thread::sleep(Duration::from_millis(500));
+            }
+        }
+    };
     let primary = primary_monitor();
     let origin_x = primary.left + primary.width;
     let origin_y = primary.top;
-    let rect = apply_mode(&device_name, w, h, origin_x, origin_y)?;
-    Ok(VirtualMonitor { device_name, rect, attached_by_us: !was_active })
+    let rect = match apply_mode(&device_name, w, h, origin_x, origin_y) {
+        Ok(rect) => rect,
+        Err(e) => {
+            if enabled_by_us {
+                let _ = switch(false);
+            }
+            return Err(e);
+        }
+    };
+    Ok(VirtualMonitor { device_name, rect, attached_by_us: !was_active, enabled_by_us })
 }
 
+fn powershell() -> PathBuf {
+    let root = std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from("C:\\Windows"), PathBuf::from);
+    root.join("System32\\WindowsPowerShell\\v1.0\\powershell.exe")
+}
+
+fn schtasks() -> PathBuf {
+    let root = std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from("C:\\Windows"), PathBuf::from);
+    root.join("System32\\schtasks.exe")
+}
+
+/// Whether the virtual display driver and the tasks that switch it are there.
+fn driver_installed() -> bool {
+    let device = Command::new(powershell())
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "(Get-PnpDevice -Class Display -ErrorAction SilentlyContinue | Where-Object { $_.HardwareID -contains 'Root\\MttVDD' } | Select-Object -First 1).Status",
+        ])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .is_ok_and(|out| !String::from_utf8_lossy(&out.stdout).trim().is_empty());
+    device
+        && Command::new(schtasks())
+            .args(["/query", "/tn", TASK_ON])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .is_ok_and(|out| out.status.success())
+}
+
+/// Switches the driver's monitor on or off through its scheduled task (no prompt).
+fn switch(on: bool) -> Result<(), String> {
+    let status = Command::new(schtasks())
+        .args(["/run", "/tn", if on { TASK_ON } else { TASK_OFF }])
+        .creation_flags(CREATE_NO_WINDOW)
+        .status()
+        .map_err(|e| e.to_string())?;
+    if status.success() { Ok(()) } else { Err("couldn't switch the virtual display".to_owned()) }
+}
+
+/// Installs the virtual display driver (one Windows administrator prompt):
+/// downloads the pinned driver package, and an elevated script checks its
+/// checksum and signature, adds the device, leaves it off and adds the two
+/// tasks that switch it. Blocks until it is done.
+pub fn install_driver() -> Result<(), String> {
+    if cfg!(target_arch = "aarch64") {
+        return Err("Windows on ARM accepts only Microsoft-signed display drivers, so a virtual display can't be added here.".into());
+    }
+    if INSTALLING.swap(true, Ordering::SeqCst) {
+        return Err("The virtual display is already being set up.".into());
+    }
+    let result = install_inner();
+    INSTALLING.store(false, Ordering::SeqCst);
+    result
+}
+
+fn install_inner() -> Result<(), String> {
+    let dir = std::env::temp_dir().join("noddy-vdd");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let zip = dir.join("driver.zip");
+    let _ = std::fs::remove_file(&zip);
+    super::http::download(DRIVER_URL, &zip, 64 << 20, |_, _| {})?;
+
+    let quote = |text: &str| text.replace('\'', "''");
+    let mut script = format!(
+        "$Download = '{}'\n$Sha256 = '{}'\n$UserSid = '{}'\n",
+        quote(&zip.to_string_lossy()),
+        DRIVER_SHA256,
+        quote(&user_sid()?)
+    );
+    script.push_str(SETUP_SCRIPT);
+    // The script travels in the command line, not as a file the user could change
+    // before the elevated PowerShell reads it.
+    let utf16: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let params = format!("-NoProfile -ExecutionPolicy Bypass -EncodedCommand {}", base64(&utf16));
+
+    let process = match super::elevated::start(&powershell(), &params) {
+        Ok(process) => process,
+        Err(super::elevated::Error::Declined) => {
+            let _ = std::fs::remove_file(&zip);
+            return Err("The Windows administrator prompt was declined.".into());
+        }
+        Err(super::elevated::Error::Other(e)) => return Err(e),
+    };
+    let until = Instant::now() + Duration::from_secs(300);
+    let code = loop {
+        if let Some(code) = process.exit_code() {
+            break code;
+        }
+        if Instant::now() > until {
+            return Err("Setting up the virtual display took too long.".into());
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    };
+    let _ = std::fs::remove_file(&zip);
+    let result = result_file();
+    let text = std::fs::read_to_string(&result).unwrap_or_default();
+    if code == 0 && text.trim() == "ok" {
+        Ok(())
+    } else {
+        let why = text.trim().strip_prefix("error: ").unwrap_or(text.trim()).to_owned();
+        Err(if why.is_empty() { format!("the setup stopped (code {code})") } else { why })
+    }
+}
+
+fn result_file() -> PathBuf {
+    let data =
+        std::env::var_os("ProgramData").map_or_else(|| PathBuf::from("C:\\ProgramData"), PathBuf::from);
+    data.join("Noddy").join("vdd").join("result.txt")
+}
+
+/// This account's security id, which the setup lets start the two tasks.
+fn user_sid() -> Result<String, String> {
+    let out = Command::new("whoami")
+        .args(["/user", "/fo", "csv", "/nh"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| e.to_string())?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let sid = text.trim().rsplit(',').next().unwrap_or("").trim().trim_matches('"').to_owned();
+    if sid.starts_with("S-1-") && sid.chars().all(|c| c.is_ascii_digit() || c == '-' || c == 'S') {
+        Ok(sid)
+    } else {
+        Err("couldn't read this account's id".into())
+    }
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let n = (u32::from(chunk[0]) << 16)
+            | (u32::from(*chunk.get(1).unwrap_or(&0)) << 8)
+            | u32::from(*chunk.get(2).unwrap_or(&0));
+        out.push(ABC[(n >> 18) as usize & 63] as char);
+        out.push(ABC[(n >> 12) as usize & 63] as char);
+        out.push(if chunk.len() > 1 { ABC[(n >> 6) as usize & 63] as char } else { '=' });
+        out.push(if chunk.len() > 2 { ABC[n as usize & 63] as char } else { '=' });
+    }
+    out
+}
+
+/// A virtual monitor (preferred), or an active secondary one. Never a
+/// disconnected output: it can't be given a mode, which is what failed before.
 fn find_extended_device() -> Option<(Vec<u16>, bool)> {
     let mut fallback_active: Option<(Vec<u16>, bool)> = None;
-    let mut fallback_inactive: Option<(Vec<u16>, bool)> = None;
 
     for i in 0..32u32 {
         let mut dev =
@@ -102,8 +301,7 @@ fn find_extended_device() -> Option<(Vec<u16>, bool)> {
         if !ok {
             break;
         }
-        let is_primary = (dev.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE).0 != 0;
-        if is_primary {
+        if (dev.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE).0 != 0 {
             continue;
         }
         let is_active = (dev.StateFlags & DISPLAY_DEVICE_ACTIVE).0 != 0;
@@ -113,10 +311,10 @@ fn find_extended_device() -> Option<(Vec<u16>, bool)> {
 
         let desc_len = dev.DeviceString.iter().position(|&c| c == 0).unwrap_or(dev.DeviceString.len());
         let desc = String::from_utf16_lossy(&dev.DeviceString[..desc_len]).to_ascii_lowercase();
-        let is_virtual = desc.contains("idd")
+        let is_virtual = desc.contains("virtual display driver")
+            || desc.contains("indirect")
             || desc.contains("virtual")
             || desc.contains("parsec")
-            || desc.contains("indirect")
             || desc.contains("noddy");
 
         if is_virtual {
@@ -124,12 +322,10 @@ fn find_extended_device() -> Option<(Vec<u16>, bool)> {
         }
         if is_active && fallback_active.is_none() {
             fallback_active = Some((name, true));
-        } else if !is_active && fallback_inactive.is_none() {
-            fallback_inactive = Some((name, false));
         }
     }
 
-    fallback_active.or(fallback_inactive)
+    fallback_active
 }
 
 /// The modes the device lists, as (width, height).
@@ -237,4 +433,23 @@ fn apply_mode(device_name: &[u16], width: u32, height: u32, x: i32, y: i32) -> R
         return Err(format!("could not apply extended display layout (code {})", commit.0));
     }
     Ok(ScreenRect { left: x, top: y, width: width as i32, height: height as i32 })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{base64, find_extended_device};
+
+    #[test]
+    fn base64_matches_the_standard_encoding() {
+        assert_eq!(base64(b""), "");
+        assert_eq!(base64(b"f"), "Zg==");
+        assert_eq!(base64(b"fo"), "Zm8=");
+        assert_eq!(base64(b"foo"), "Zm9v");
+        assert_eq!(base64(b"foobar"), "Zm9vYmFy");
+    }
+
+    #[test]
+    fn looking_for_a_monitor_never_panics() {
+        let _ = find_extended_device();
+    }
 }
