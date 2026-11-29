@@ -364,11 +364,13 @@ impl Camera {
             // SAFETY: activating and configuring a device the system listed.
             let opened = unsafe {
                 activate.ActivateObject::<IMFMediaSource>().and_then(|source| {
-                    Self::from_source(activate.clone(), source.clone(), width, height, fps).inspect_err(|_| {
-                        // Let go of a camera that did not work out, so the next
-                        // one (or the next try) does not find it still held.
-                        let _ = source.Shutdown();
-                    })
+                    Self::from_source(activate.clone(), source.clone(), width, height, fps).inspect_err(
+                        |_| {
+                            // Let go of a camera that did not work out, so the next
+                            // one (or the next try) does not find it still held.
+                            let _ = source.Shutdown();
+                        },
+                    )
                 })
             };
             match opened {
@@ -388,7 +390,9 @@ impl Camera {
     /// The camera's name as Windows shows it; empty if it has none.
     fn friendly_name(activate: &windows::Win32::Media::MediaFoundation::IMFActivate) -> String {
         use windows::{
-            Win32::{Media::MediaFoundation::MF_DEVSOURCE_ATTRIBUTE_FRIENDLY_NAME, System::Com::CoTaskMemFree},
+            Win32::{
+                Media::MediaFoundation::MF_DEVSOURCE_ATTRIBUTE_FRIENDLY_NAME, System::Com::CoTaskMemFree,
+            },
             core::PWSTR,
         };
 
@@ -397,7 +401,10 @@ impl Camera {
         // SAFETY: GetAllocatedString fills `text` with a CoTaskMem string,
         // read once and then freed.
         unsafe {
-            if activate.GetAllocatedString(&MF_DEVSOURCE_ATTRIBUTE_FRIENDLY_NAME, &mut text, &mut length).is_err() {
+            if activate
+                .GetAllocatedString(&MF_DEVSOURCE_ATTRIBUTE_FRIENDLY_NAME, &mut text, &mut length)
+                .is_err()
+            {
                 return String::new();
             }
             let name = text.to_string().unwrap_or_default();

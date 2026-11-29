@@ -81,9 +81,10 @@ pub fn start(peer: DeviceId, cols: u16, rows: u16) -> Result<(), String> {
             }
         };
         match spawn(pty) {
-            Ok(process) => {
-                (Terminal { id: NEXT_ID.fetch_add(1, Ordering::Relaxed), input: in_write, pty, process }, out_read)
-            }
+            Ok(process) => (
+                Terminal { id: NEXT_ID.fetch_add(1, Ordering::Relaxed), input: in_write, pty, process },
+                out_read,
+            ),
             Err(e) => {
                 ClosePseudoConsole(pty);
                 let _ = CloseHandle(in_write);
@@ -139,7 +140,10 @@ unsafe fn spawn(pty: HPCON) -> Result<HANDLE, String> {
             return Err(text(e));
         }
         let startup = STARTUPINFOEXW {
-            StartupInfo: STARTUPINFOW { cb: std::mem::size_of::<STARTUPINFOEXW>() as u32, ..Default::default() },
+            StartupInfo: STARTUPINFOW {
+                cb: std::mem::size_of::<STARTUPINFOEXW>() as u32,
+                ..Default::default()
+            },
             lpAttributeList: list,
         };
         let home = dirs::home_dir().map(|h| HSTRING::from(h.to_string_lossy().as_ref()));
@@ -261,7 +265,8 @@ pub fn stop(peer: &DeviceId) {
 
 /// Closes every terminal (the app is exiting).
 pub fn stop_all() {
-    let all: Vec<Terminal> = TERMINALS.lock().unwrap_or_else(|e| e.into_inner()).drain().map(|(_, t)| t).collect();
+    let all: Vec<Terminal> =
+        TERMINALS.lock().unwrap_or_else(|e| e.into_inner()).drain().map(|(_, t)| t).collect();
     for terminal in all {
         close(terminal);
     }

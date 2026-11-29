@@ -12,8 +12,9 @@ use std::{collections::HashSet, sync::OnceLock, time::Duration};
 
 use windows::{
     UI::Notifications::{
-        KnownNotificationBindings, NotificationKinds,
+        KnownNotificationBindings,
         Management::{UserNotificationListener, UserNotificationListenerAccessStatus},
+        NotificationKinds,
     },
     Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx},
 };
@@ -59,7 +60,10 @@ fn toasts(listener: &UserNotificationListener) -> windows::core::Result<Vec<Toas
                 .and_then(|display| display.DisplayName())
                 .map(|name| name.to_string())
                 .unwrap_or_default();
-            let binding = notification.Notification()?.Visual()?.GetBinding(&KnownNotificationBindings::ToastGeneric()?)?;
+            let binding = notification
+                .Notification()?
+                .Visual()?
+                .GetBinding(&KnownNotificationBindings::ToastGeneric()?)?;
             let mut lines = Vec::new();
             for element in binding.GetTextElements()? {
                 lines.push(element.Text()?.to_string());

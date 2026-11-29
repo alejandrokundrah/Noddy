@@ -132,16 +132,19 @@ impl Drop for RawMode {
 #[cfg(windows)]
 mod win {
     use windows::Win32::System::Console::{
-        CONSOLE_MODE, CONSOLE_SCREEN_BUFFER_INFO, ENABLE_ECHO_INPUT, ENABLE_LINE_INPUT, ENABLE_PROCESSED_INPUT,
-        ENABLE_VIRTUAL_TERMINAL_INPUT, ENABLE_VIRTUAL_TERMINAL_PROCESSING, GetConsoleMode, GetConsoleScreenBufferInfo,
-        GetStdHandle, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, SetConsoleMode,
+        CONSOLE_MODE, CONSOLE_SCREEN_BUFFER_INFO, ENABLE_ECHO_INPUT, ENABLE_LINE_INPUT,
+        ENABLE_PROCESSED_INPUT, ENABLE_VIRTUAL_TERMINAL_INPUT, ENABLE_VIRTUAL_TERMINAL_PROCESSING,
+        GetConsoleMode, GetConsoleScreenBufferInfo, GetStdHandle, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
+        SetConsoleMode,
     };
 
     pub fn size() -> (u16, u16) {
         // SAFETY: reads the console window size.
         unsafe {
             let mut info = CONSOLE_SCREEN_BUFFER_INFO::default();
-            let ok = GetStdHandle(STD_OUTPUT_HANDLE).and_then(|h| GetConsoleScreenBufferInfo(h, &mut info)).is_ok();
+            let ok = GetStdHandle(STD_OUTPUT_HANDLE)
+                .and_then(|h| GetConsoleScreenBufferInfo(h, &mut info))
+                .is_ok();
             if ok {
                 let w = (info.srWindow.Right - info.srWindow.Left + 1).max(0) as u16;
                 let h = (info.srWindow.Bottom - info.srWindow.Top + 1).max(0) as u16;
