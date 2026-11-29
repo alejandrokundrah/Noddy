@@ -527,7 +527,7 @@ FocusScope {
                                     {
                                         icon: Icons.wifi,
                                         title: qsTr("Local network by default"),
-                                        body: "Pairing and transfers stay on your local network unless you turn on \"Connect over mobile data\", and automatic update checks can be turned off in Settings."
+                                        body: "Pairing and transfers stay on your local network unless you turn on \"Connect over the internet\", and automatic update checks can be turned off in Settings."
                                     }
                                 ]
 

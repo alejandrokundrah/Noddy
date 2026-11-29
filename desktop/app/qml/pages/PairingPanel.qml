@@ -19,6 +19,7 @@ Item {
     // Pairing with another computer by pasting its link.
     property bool showLink: false
     property bool linkCopied: false
+    property bool codeCopied: false
     readonly property string state_: Pairing.state
 
     implicitHeight: content.implicitHeight
@@ -315,7 +316,85 @@ Item {
                 wrapMode: Text.WordWrap
                 role: "body"
                 muted: true
-                text: qsTr("Open Noddy's pairing screen on the other computer and choose “Pair a computer”. Paste its link here, or copy this computer's link and paste it there.")
+                text: qsTr("Open Noddy's pairing screen on the other computer and choose “Pair a computer”. Paste its link or type its internet code here, or send it yours.")
+            }
+
+            // ---- This computer's internet code, for a computer on another network ----
+            Rectangle {
+                width: parent.width
+                height: internetColumn.implicitHeight + 24
+                radius: Theme.radiusMd
+                color: Theme.graphite ? "transparent" : Theme.surfaceContainerHigh
+                border.width: Theme.graphite ? 1 : 0
+                border.color: Theme.outlineVariant
+
+                Column {
+                    id: internetColumn
+                    anchors.left: parent.left; anchors.right: parent.right
+                    anchors.margins: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 8
+
+                    Txt {
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        role: "label"
+                        muted: true
+                        text: qsTr("Over the internet")
+                    }
+                    Txt {
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        visible: Pairing.internet === "on" && Pairing.internetCode.length > 0
+                        role: "code"
+                        size: 26
+                        weight: 700
+                        text: Pairing.internetCode
+                        Accessible.name: qsTr("This computer's internet code: %1").arg(Pairing.internetCode)
+                    }
+                    Txt {
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
+                        role: "bodySmall"
+                        muted: true
+                        text: {
+                            if (Pairing.internet === "off")
+                                return qsTr("To pair with a computer on another network, anywhere in the world, turn on Connect over the internet in Settings on both computers.")
+                            if (Pairing.internet === "restart")
+                                return qsTr("Restart Noddy to finish turning on Connect over the internet. The other computer needs it on too.")
+                            if (Pairing.internetCode.length === 0)
+                                return qsTr("Getting a code…")
+                            return qsTr("Send this code to the other computer's owner. They type it above on their pairing screen. It works while this screen is open, for up to 5 minutes, and they need Connect over the internet on too.")
+                        }
+                    }
+                    // Copies the code: the field is only a vehicle for the clipboard.
+                    TextInput {
+                        id: ownCode
+                        visible: false
+                        readOnly: true
+                        text: Pairing.internetCode
+                    }
+                    Button {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        visible: Pairing.internet === "on" && Pairing.internetCode.length > 0
+                        variant: "tonal"
+                        size: "sm"
+                        iconPath: panel.codeCopied ? Icons.check : Icons.copy
+                        text: panel.codeCopied ? qsTr("Copied") : qsTr("Copy code")
+                        onClicked: {
+                            ownCode.selectAll()
+                            ownCode.copy()
+                            panel.codeCopied = true
+                            codeCopiedReset.restart()
+                        }
+                    }
+                    Timer {
+                        id: codeCopiedReset
+                        interval: 2000
+                        onTriggered: panel.codeCopied = false
+                    }
+                }
             }
 
             Rectangle {
@@ -339,7 +418,7 @@ Item {
                     selectedTextColor: Theme.primaryContainerContent
                     clip: true
                     inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
-                    Accessible.name: qsTr("The other computer's pairing link")
+                    Accessible.name: qsTr("The other computer's pairing link or internet code")
                     Keys.onReturnPressed: if (text.trim().length > 0) Pairing.pairLink(text)
                 }
                 Txt {
@@ -347,7 +426,7 @@ Item {
                     anchors.leftMargin: 16
                     anchors.verticalCenter: parent.verticalCenter
                     visible: linkInput.text.length === 0
-                    text: qsTr("noddy://pair?…")
+                    text: qsTr("noddy://pair?…  or  1234-5678-9012")
                     role: "bodySmall"
                     muted: true
                 }
@@ -470,7 +549,9 @@ Item {
                     // The other device's "They don't match" and Cancel look the same from here.
                     case "rejected": return qsTr("Pairing was cancelled or the codes didn't match, so nothing was paired. Try again.")
                     case "declined": return qsTr("Pairing was declined on one of the devices.")
-                    case "unreachable": return qsTr("Couldn't reach the other device. Make sure both devices are on the same network.")
+                    case "unreachable": return qsTr("Couldn't reach the other device. Make sure both devices are on the same network, or that Connect over the internet is on on both.")
+                    case "nocode": return qsTr("No computer is waiting with that code. Check the digits, and that the other computer still shows its pairing screen.")
+                    case "internetoff": return qsTr("Turn on Connect over the internet in Settings to pair with a computer on another network.")
                     case "expired": return qsTr("The code expired.")
                     default: return qsTr("Something went wrong. Try again.")
                     }

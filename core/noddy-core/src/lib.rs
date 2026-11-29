@@ -30,6 +30,7 @@ mod mirror;
 mod node;
 mod notifications;
 pub mod otp;
+pub mod pair_code;
 mod pairing;
 pub mod palette;
 mod photos;

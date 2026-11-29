@@ -153,6 +153,10 @@ pub(crate) struct Shared {
     /// The last capability matrix emitted per device, to emit only changes.
     matrices: Mutex<HashMap<DeviceId, CapabilityMatrix>>,
     pub(crate) away_mode: std::sync::atomic::AtomicBool,
+    /// Whether the endpoint was started with relays and address publishing
+    /// (away mode on at startup). Turning away mode on later only takes full
+    /// effect after a restart.
+    pub(crate) relays: bool,
     memory: MemoryLookup,
     /// This device's notifications, when it mirrors them (phones).
     pub notifications: Feed,
@@ -1582,6 +1586,7 @@ impl Node {
             dial_failures: Mutex::new(HashMap::new()),
             matrices: Mutex::new(HashMap::new()),
             away_mode: std::sync::atomic::AtomicBool::new(config.away_mode),
+            relays: config.away_mode,
             memory,
             notifications: Feed::default(),
             notification_history: Mutex::new(Vec::new()),
@@ -1760,6 +1765,26 @@ impl Node {
     /// Leaves pairing mode and abandons any code comparison.
     pub fn pairing_cancel(&self) {
         pairing::cancel(&self.shared);
+    }
+
+    /// Enters pairing mode and returns its link and a 12-digit code
+    /// (`1234-5678-9012`) another computer can type to pair over the
+    /// internet. Needs away mode, on since startup ([`Node::internet_ready`]).
+    pub async fn pairing_start_code(&self) -> Result<(PairingUri, String)> {
+        crate::pair_code::start(&self.shared).await
+    }
+
+    /// Pairs over the internet with the computer showing `code`. Failures
+    /// also arrive as [`PairingEvent::Failed`]; a code that leads nowhere is
+    /// [`crate::PairingFailure::Other`] with [`crate::pair_code::CODE_NOT_FOUND`].
+    pub async fn pairing_join_code(&self, code: &str) -> Result<()> {
+        crate::pair_code::join(&self.shared, code).await
+    }
+
+    /// Whether this device can be reached over the internet right now: away
+    /// mode is on, and was when it started (relays are set up at startup).
+    pub fn internet_ready(&self) -> bool {
+        self.shared.away_mode() && self.shared.relays
     }
 
     /// Whether this device is currently showing a pairing code.

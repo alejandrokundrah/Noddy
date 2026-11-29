@@ -157,6 +157,13 @@ pub enum PairingView {
     Hosting {
         uri: String,
         expires_at: SystemTime,
+        /// The code another computer can type to pair over the internet
+        /// (`1234-5678-9012`), when Connect over the internet is on.
+        internet_code: Option<String>,
+    },
+    /// Looking up the computer behind a typed internet code.
+    Finding {
+        code: String,
     },
     /// Dialing a nearby device that is in pairing mode.
     Connecting {

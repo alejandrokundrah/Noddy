@@ -233,6 +233,11 @@ fn link_addrs(mut addrs: Vec<SocketAddr>) -> Vec<SocketAddr> {
     picked
 }
 
+/// Whether pairing mode is on with the link holding `secret`.
+pub(crate) fn is_hosting(shared: &Shared, secret: &[u8; SECRET_LEN]) -> bool {
+    lock(&shared.pairing.host).as_ref().is_some_and(|m| &m.secret == secret)
+}
+
 pub(crate) fn cancel(shared: &Shared) {
     shared.pairing.end_host();
     shared.pairing.clear_decision();

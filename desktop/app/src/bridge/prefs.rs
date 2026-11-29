@@ -726,6 +726,8 @@ impl cxx_qt::Initialize for qobject::Preferences {
             .on_away_mode_changed(|p| {
                 crate::settings::set_away_mode(p.away_mode);
                 p.save();
+                // The pairing screen says whether it takes a restart.
+                crate::core_host::host().hub.changed(crate::state::Changes::PREFS);
             })
             .release();
         self.as_mut().on_walkthrough_completed_changed(|p| p.save()).release();
