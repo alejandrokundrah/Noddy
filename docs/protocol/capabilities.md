@@ -22,6 +22,7 @@ capability is missing.
 | `device.battery` | Sends `event.battery` | always offered |
 | `device.ring` | Rings on `device.ring`, even on silent | always offered |
 | `files.transfer` | Sends and receives files ([files service](files.md)) | app update |
+| `apk.install` | Offers installing an `.apk` sent with `install_on_arrival`; Android asks before installing ([installing apps](install-apk.md)) | app update |
 | `link.open` | Opens web links sent to it ([actions](actions.md)) | app update |
 | `task.notify` | Sends or shows watched PC task notifications ([actions](actions.md)) | app update |
 | `clip.image` | Accepts images on its clipboard ([clipboard service](clipboard.md)) | app update |

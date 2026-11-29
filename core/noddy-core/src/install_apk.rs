@@ -1,23 +1,32 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Install APK files on a USB-connected phone from the PC
-//! (`docs/protocol/install-apk.md`).
+//! Install APK files on a phone from the PC (`docs/protocol/install-apk.md`).
 //!
-//! This feature uses the PC's local ADB server to push and install an APK on
-//! the phone. It requires:
+//! Two routes:
 //!
-//! - The phone is connected to the PC over USB.
-//! - USB debugging is enabled and authorized on the phone.
-//! - The ADB server is running on the PC.
-//!
-//! The install is entirely local — it does not use the Noddy protocol between
-//! the two apps; it goes directly through ADB. Progress and the outcome are
-//! reported as [`NodeEvent::ApkInstall`] events.
+//! - **ADB**, when the phone is on the PC's ADB: a USB cable with USB
+//!   debugging, or wireless debugging the PC's ADB is connected to. The PC's
+//!   ADB server installs it directly; progress and the outcome are reported as
+//!   [`NodeEvent::ApkInstall`] events.
+//! - **Noddy**, otherwise: the APK goes to the phone as a file transfer with
+//!   `install_on_arrival`, over whatever link the two have (Wi-Fi, USB,
+//!   internet), and the phone opens Android's install prompt for it. Progress
+//!   arrives as [`NodeEvent::Transfer`]; the phone's user confirms there.
 
 use std::{net::SocketAddr, path::PathBuf, sync::Arc};
 
 use noddy_protocol::DeviceId;
 
 use crate::{events::NodeEvent, node::Shared};
+
+/// How an APK went to the phone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ApkRoute {
+    /// Installing through the PC's ADB; [`NodeEvent::ApkInstall`] follows.
+    Adb,
+    /// Sent over Noddy for the phone to install once its user confirms; the
+    /// transfer shows as [`NodeEvent::Transfer`].
+    Sent,
+}
 
 /// Progress and outcome of an APK installation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -86,6 +95,23 @@ pub(crate) async fn install(shared: &Arc<Shared>, peer: DeviceId, apk_path: Path
     });
 
     Ok(())
+}
+
+/// Sends the APK at `apk_path` to `peer` to install once it arrives.
+pub(crate) async fn send(shared: &Arc<Shared>, peer: DeviceId, apk_path: PathBuf) -> crate::Result<String> {
+    let name = apk_path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_owned();
+    if !noddy_protocol::messages::files::is_apk_name(&name) {
+        return Err(crate::Error::Internal("file is not an APK (expected .apk extension)".into()));
+    }
+    if !apk_path.is_file() {
+        return Err(crate::Error::Internal("APK file not found".into()));
+    }
+    let file = crate::transfer::OutgoingFile {
+        name,
+        folder: None,
+        source: crate::transfer::FileSource::Path(apk_path),
+    };
+    crate::transfer::send_apk_install(shared, peer, file).await
 }
 
 /// The actual ADB install call.

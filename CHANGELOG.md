@@ -4,6 +4,21 @@ All notable changes to Noddy. Versions follow
 [semantic versioning](https://semver.org); before 1.0, a minor version may
 change things that need a step from you, and its notes say so.
 
+## Unreleased
+
+### New
+
+- **Install apps without a cable.** Install APK now works over Wi-Fi or the
+  internet too. The app is sent to the phone and Android's install screen
+  opens there; tap Install. With the phone on your PC's ADB (USB debugging, or
+  wireless debugging your PC is connected to) it still installs straight away.
+  Needs this version of Noddy on the phone.
+
+### Fixed
+
+- **Installing over USB** no longer risks losing Android's answer, which could
+  make an install that worked look like it failed.
+
 ## 0.1.6
 
 ### New

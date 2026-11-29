@@ -29,6 +29,7 @@ t = "files.offer"   b = {
     ? blake3: text,        // Optional 64-character hex BLAKE3 digest of the full file
   } ],                     // 1 to 5,000 files, in order
   ? open_on_arrival: bool, // True when handing off a single document to open on arrival
+  ? install_on_arrival: bool, // True when sending a single .apk to offer installing
 }
 ```
 
@@ -54,6 +55,16 @@ to open immediately on the other device, `files.offer` sets
 `"open_on_arrival": true` on a single-file offer (without `folder` or
 `recording`). Receivers **MUST** check the received file's extension against a
 safe document allowlist and never automatically execute binaries or scripts.
+
+**Apps to install.** When a PC sends a single Android app to install on a phone
+that offers `apk.install` ([capabilities](capabilities.md)), `files.offer` sets
+`"install_on_arrival": true` on a single-file offer (without `folder` or
+`recording`) whose `name` ends in `.apk`. Senders **MUST NOT** set it for a
+receiver that doesn't offer `apk.install`. A receiver that doesn't offer it, or
+gets it on any other offer, ignores it and saves the file like any other. A
+receiver that does offer it saves the file, then hands it to the system's own
+installer, which asks its user before installing anything; it **MUST NOT**
+install without that confirmation. See [install-apk.md](install-apk.md).
 
 Receivers **MUST** reject an offer that breaks these rules with
 `BAD_MESSAGE`, and still pick their own safe names for writing (see §4). The

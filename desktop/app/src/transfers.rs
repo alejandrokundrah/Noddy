@@ -46,16 +46,33 @@ pub fn send_handoff(device: DeviceId, paths: Vec<PathBuf>) {
     send_with_mode(device, paths, true);
 }
 
-/// Installs an `.apk` file on a USB-connected phone via ADB.
+/// Installs an `.apk` file on a phone: through ADB when the phone is on this
+/// PC's ADB (USB or wireless debugging), or else sent over Noddy for the phone
+/// to install once its user taps Install there.
 pub fn install_apk(device: DeviceId, path: PathBuf) {
     let Some(node) = core_host::node() else { return };
     core_host::spawn(async move {
+        let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("app.apk").to_owned();
         match node.install_apk(device, path).await {
-            Ok(()) => {}
+            // ADB reports its progress as it goes (on_event).
+            Ok(noddy_core::ApkRoute::Adb) => {}
+            Ok(noddy_core::ApkRoute::Sent) => {
+                let device_name = core_host::host()
+                    .hub
+                    .read(|s| s.name_of(&device))
+                    .unwrap_or_else(|| tr!("Transfers", "Phone"));
+                show_message(tr!(
+                    "Transfers",
+                    "Sending %1 to %2. Tap Install on the phone when it arrives.",
+                    file_name,
+                    device_name
+                ));
+            }
             Err(Error::Unsupported) => show_message(tr!(
                 "Transfers",
-                "Connect this phone over USB with USB debugging enabled to install APKs."
+                "Update Noddy on this phone to install apps from here, or connect it over USB with USB debugging on."
             )),
+            Err(Error::Denied) => show_message(tr!("Transfers", "Files are turned off for that device.")),
             Err(e) => show_message(describe(&e)),
         }
     });

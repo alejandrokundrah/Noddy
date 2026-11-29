@@ -642,6 +642,9 @@
     <string name="handoff_video_from">Video from %1$s</string>
     <string name="handoff_action_continue_video">Continue watching</string>
     <string name="handoff_doc_received_from">From %1$s · tap to open</string>
+    <string name="apk_install_title">Install %1$s?</string>
+    <string name="apk_install_from">Sent from %1$s · tap to install</string>
+    <string name="apk_install_action">Install</string>
 
     <!-- Remote PC keyboard typing without mirroring -->
     <string name="keyboard_from_pc_banner">Typing from %1$s</string>

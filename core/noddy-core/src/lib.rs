@@ -74,7 +74,7 @@ pub use handoff::{
     with_video_timestamp,
 };
 pub use identity::{KeyProtector, PlainKeyProtector, default_protector, install_id_from};
-pub use install_apk::ApkInstallState;
+pub use install_apk::{ApkInstallState, ApkRoute};
 pub use localsend::{
     LOCALSEND_DEFAULT_PORT, LOCALSEND_MULTICAST_ADDR, LOCALSEND_PROTOCOL_VERSION, LocalSendPeer,
     peer_device_id as localsend_peer_device_id,
@@ -86,6 +86,7 @@ pub use mirror::{MirrorSend, MirrorSink, MirrorStream, PC_MIRROR_TOGGLE};
 pub use noddy_protocol::messages::clip::{
     IMAGE_TYPES as CLIP_IMAGE_TYPES, MAX_IMAGE_BYTES as CLIP_MAX_IMAGE_BYTES,
 };
+pub use noddy_protocol::messages::files::APK_INSTALL;
 pub use noddy_protocol::{
     DeviceId, PacketKind,
     messages::{

@@ -2866,6 +2866,47 @@ async fn new_photos_reach_the_pc_and_come_when_asked() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_app_sent_to_a_phone_that_installs_apps_arrives_marked_for_install() {
+    let mut pc = device("Desktop", DeviceKind::Desktop).await;
+    let mut phone = device_with("Pixel", DeviceKind::Phone, &[noddy_core::APK_INSTALL]).await;
+    pair_qr(&mut pc, &mut phone).await;
+    let phone_id = phone.node.device_id();
+    let src = tempfile::tempdir().unwrap();
+    let apk = src.path().join("app.apk");
+    std::fs::write(&apk, data(200_000, 3)).unwrap();
+
+    // No ADB to this phone: it goes over Noddy, for the phone to install.
+    let route = with_timeout("install", pc.node.install_apk(phone_id, apk)).await.expect("sent");
+    assert_eq!(route, noddy_core::ApkRoute::Sent);
+    let marked = wait_for(&mut phone, "the app arrives", |e| match e {
+        NodeEvent::Transfer(t)
+            if t.direction == Direction::Incoming && matches!(t.state, TransferState::Done { .. }) =>
+        {
+            Some(t.install_on_arrival)
+        }
+        _ => None,
+    })
+    .await;
+    assert!(marked, "the phone is asked to offer installing it");
+
+    // Only an .apk.
+    let notes = src.path().join("notes.txt");
+    std::fs::write(&notes, b"hi").unwrap();
+    assert!(pc.node.install_apk(phone_id, notes).await.is_err());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_app_isnt_sent_to_install_on_a_device_that_doesnt_install_apps() {
+    let mut pc = device("Desktop", DeviceKind::Desktop).await;
+    let mut phone = device("Pixel", DeviceKind::Phone).await;
+    pair_qr(&mut pc, &mut phone).await;
+    let src = tempfile::tempdir().unwrap();
+    let apk = src.path().join("app.apk");
+    std::fs::write(&apk, b"PK").unwrap();
+    assert!(matches!(pc.node.install_apk(phone.node.device_id(), apk).await, Err(Error::Unsupported)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn files_need_the_toggle_and_can_be_cancelled() {
     let mut pc = device("Desktop", DeviceKind::Desktop).await;
     let mut phone = device("Pixel", DeviceKind::Phone).await;

@@ -1454,6 +1454,7 @@ mod tests {
             recording: false,
             markers: Vec::new(),
             open_on_arrival: false,
+            install_on_arrival: false,
         }
     }
 
