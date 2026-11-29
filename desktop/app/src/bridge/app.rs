@@ -2477,9 +2477,9 @@ fn load_guide_doc_content(raw_key: &str) -> (String, String) {
              Streams your PC's screen to your phone so you can view your desktop from across the room and use your phone as a trackpad or laser pointer.\n\n\
              Where to find it\n\
              - Started from the Noddy app on your phone.\n\
-             - Settings › Devices › Share PC screen to phone.\n\n\
+             - Settings › Devices › Share this PC's screen.\n\n\
              What it needs\n\
-             - The per-device Share PC screen to phone switch on your PC, or one-time approval when your phone requests to view your screen."
+             - The per-device Share this PC's screen switch on your PC, or one-time approval when your phone requests to view your screen."
             ),
         ),
         "webcam" => (

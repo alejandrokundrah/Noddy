@@ -173,7 +173,7 @@ Item {
         toggles: qsTr("Phone controls"),
         pc_actions: qsTr("Lock, sleep & wake PC"),
         mirroring: qsTr("Screen mirroring"),
-        pc_mirror: qsTr("Share PC screen to phone"),
+        pc_mirror: qsTr("Share this PC's screen"),
         webcam: qsTr("Webcam"),
         storage: Qt.platform.os === "linux" ? qsTr("File manager integration") : qsTr("File Explorer integration"),
         remote_input: qsTr("Remote mouse, keyboard & Deck"),
@@ -209,7 +209,7 @@ Item {
     })
 
     readonly property var toggleDescriptions: ({
-        pc_mirror: qsTr("Allow this phone to view this PC's screen."),
+        pc_mirror: qsTr("Lets the paired phone or computer view this PC's screen."),
         commands: qsTr("Only enable for a phone you trust."),
         share_folders: qsTr("Lets it look through your shared folders and download files. It can't change anything."),
         shell: qsTr("Gives it a command line on this computer, with your account's rights. Only turn on for a computer you trust."),

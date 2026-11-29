@@ -1018,7 +1018,7 @@ fn request(window: Window, options: MirrorStart) {
             let reason = match e {
                 Error::Denied if extended => tr!(
                     "Mirror",
-                    "That computer turned down the extended display. On it, turn on Share PC screen to phone and Remote mouse, keyboard & Deck for this computer in Settings › Devices, and make sure it has a spare or virtual display."
+                    "That computer turned down the extended display. On it, turn on Share this PC's screen and Remote mouse, keyboard & Deck for this computer in Settings › Devices, and make sure it has a spare or virtual display."
                 ),
                 Error::Denied => tr!("Mirror", "Mirroring is turned off for this phone."),
                 Error::Unsupported if app => {
