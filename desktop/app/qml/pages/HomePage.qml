@@ -1782,7 +1782,7 @@ Item {
             Card {
                 id: feed
                 width: parent.width
-                readonly property var state: home.feature("notifications.mirror")
+                readonly property var state: home.feature(home.isComputer ? "desktop.notifications" : "notifications.mirror")
                 readonly property int count: NotificationList.count >= 0 ? NotificationList.countFor(home.deviceId) : 0
 
                 Column {
