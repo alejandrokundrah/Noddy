@@ -120,7 +120,9 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
         }
         types::SHELL_OUTPUT => {
             let data: ShellData = env.body()?;
-            if data.is_valid() && shared.shell_clients.lock().unwrap_or_else(|e| e.into_inner()).contains(&peer) {
+            if data.is_valid()
+                && shared.shell_clients.lock().unwrap_or_else(|e| e.into_inner()).contains(&peer)
+            {
                 platform.shell_output(&peer, data.data);
             }
         }

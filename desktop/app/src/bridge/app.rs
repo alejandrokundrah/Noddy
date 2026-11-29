@@ -1570,7 +1570,9 @@ impl qobject::AppController {
         let name = crate::pc_sharing::name_of(&id);
         core_host::spawn(async move {
             match node.wake(id).await {
-                Ok(()) => show_message(tr!("App", "Wake signal sent to %1. It can take a minute to start.", name)),
+                Ok(()) => {
+                    show_message(tr!("App", "Wake signal sent to %1. It can take a minute to start.", name))
+                }
                 Err(Error::Unsupported) => show_message(tr!(
                     "App",
                     "%1 hasn't shared how to wake it. On it, turn on Lock, sleep & wake PC for this computer in Settings › Devices, then connect once.",
