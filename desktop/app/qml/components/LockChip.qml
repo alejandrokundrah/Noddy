@@ -66,7 +66,7 @@ Rectangle {
         case "askPeerToggle":
             return s.target === "remote_input"
                 ? qsTr("On the other computer, open Settings › Devices, pick this computer and turn on Remote mouse, keyboard & Deck.")
-                : qsTr("On the other computer, open Settings › Devices, pick this computer and turn on Share PC screen to phone.")
+                : qsTr("On the other computer, open Settings › Devices, pick this computer and turn on Share this PC's screen.")
         default:
             return label
         }
