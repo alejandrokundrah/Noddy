@@ -3479,7 +3479,8 @@ mod imp {
 
         #[test]
         fn common_screens_are_sent_at_their_own_size() {
-            for (w, h) in [(1920, 1080), (2560, 1440), (3840, 2160), (1366, 768), (1920, 1200)] {
+            // Sizes that are already multiples of 8; others (1366x768) are rounded down.
+            for (w, h) in [(1920, 1080), (2560, 1440), (3840, 2160), (1280, 720), (1920, 1200)] {
                 assert_eq!(target_dimensions(w, h, 3840), (w, h), "{w}x{h}");
             }
             // Bigger than asked: scaled down, still a multiple of 8.
