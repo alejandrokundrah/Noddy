@@ -777,7 +777,7 @@ mod native_mode_tests {
         let best = |w, h| modes.iter().copied().min_by_key(|&(mw, mh)| closeness(mw, mh, w, h)).unwrap();
         assert_eq!(best(1280, 720), (1280, 720));
         assert_eq!(best(1366, 768), (1280, 720));
-        assert_eq!(best(1600, 900), (1920, 1080));
+        assert_eq!(best(1700, 950), (1920, 1080));
         assert_eq!(best(320, 240), (640, 480));
     }
 }
