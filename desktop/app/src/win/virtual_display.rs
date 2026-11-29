@@ -363,6 +363,42 @@ fn nearest_mode(modes: &[(u32, u32)], width: u32, height: u32) -> Option<(u32, u
     })
 }
 
+/// The display's own listing of `width` x `height` at 32 bits, preferring up to 60 Hz.
+fn listed_mode(device_name: &[u16], width: u32, height: u32) -> Option<DEVMODEW> {
+    let mut best: Option<DEVMODEW> = None;
+    for i in 0..4096u32 {
+        let mut dm = DEVMODEW { dmSize: std::mem::size_of::<DEVMODEW>() as u16, ..Default::default() };
+        // SAFETY: `device_name` is NUL-terminated UTF-16 and `dm` is properly sized.
+        let ok = unsafe {
+            EnumDisplaySettingsExW(
+                PCWSTR(device_name.as_ptr()),
+                windows::Win32::Graphics::Gdi::ENUM_DISPLAY_SETTINGS_MODE(i),
+                &mut dm,
+                ENUM_DISPLAY_SETTINGS_FLAGS(0),
+            )
+            .as_bool()
+        };
+        if !ok {
+            break;
+        }
+        if dm.dmPelsWidth != width || dm.dmPelsHeight != height || dm.dmBitsPerPel != 32 {
+            continue;
+        }
+        let hz = dm.dmDisplayFrequency;
+        let better = match &best {
+            None => true,
+            Some(b) => {
+                let bh = b.dmDisplayFrequency;
+                (hz <= 60 && (bh > 60 || hz > bh)) || (hz > 60 && bh > 60 && hz < bh)
+            }
+        };
+        if better {
+            best = Some(dm);
+        }
+    }
+    best
+}
+
 fn try_mode(
     device_name: &[u16],
     width: u32,
@@ -370,21 +406,27 @@ fn try_mode(
     x: i32,
     y: i32,
 ) -> windows::Win32::Graphics::Gdi::DISP_CHANGE {
-    let mut dm = DEVMODEW { dmSize: std::mem::size_of::<DEVMODEW>() as u16, ..Default::default() };
-    // SAFETY: `device_name` is NUL-terminated UTF-16 and `dm` is properly sized.
-    let has_current = unsafe {
-        EnumDisplaySettingsExW(
-            PCWSTR(device_name.as_ptr()),
-            ENUM_CURRENT_SETTINGS,
-            &mut dm,
-            ENUM_DISPLAY_SETTINGS_FLAGS(0),
-        )
-        .as_bool()
-    };
-    if !has_current {
-        dm.dmSize = std::mem::size_of::<DEVMODEW>() as u16;
-    }
-    dm.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_POSITION | DM_BITSPERPEL;
+    // Start from the mode the display itself lists for this size, so every field
+    // (frequency, flags, orientation) is one the driver accepts. A display that isn't
+    // on the desktop yet has no "current" mode to copy.
+    let mut dm = listed_mode(device_name, width, height).unwrap_or_else(|| {
+        let mut dm = DEVMODEW { dmSize: std::mem::size_of::<DEVMODEW>() as u16, ..Default::default() };
+        // SAFETY: `device_name` is NUL-terminated UTF-16 and `dm` is properly sized.
+        let has_current = unsafe {
+            EnumDisplaySettingsExW(
+                PCWSTR(device_name.as_ptr()),
+                ENUM_CURRENT_SETTINGS,
+                &mut dm,
+                ENUM_DISPLAY_SETTINGS_FLAGS(0),
+            )
+            .as_bool()
+        };
+        if !has_current {
+            dm.dmSize = std::mem::size_of::<DEVMODEW>() as u16;
+        }
+        dm
+    });
+    dm.dmFields |= DM_PELSWIDTH | DM_PELSHEIGHT | DM_POSITION | DM_BITSPERPEL;
     dm.dmBitsPerPel = 32;
     dm.dmPelsWidth = width;
     dm.dmPelsHeight = height;
