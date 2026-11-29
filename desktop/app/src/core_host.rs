@@ -386,9 +386,10 @@ async fn run(data_dir: PathBuf, platform: Arc<dyn Platform>) {
                 #[cfg(windows)]
                 match &event {
                     noddy_core::NodeEvent::DeviceRemoved(device) => crate::win::shell_session::stop(device),
-                    noddy_core::NodeEvent::LinkChanged { device, link }
-                        if matches!(link, noddy_core::LinkState::Offline { .. }) =>
-                    {
+                    noddy_core::NodeEvent::LinkChanged {
+                        device,
+                        link: noddy_core::LinkState::Offline { .. },
+                    } => {
                         crate::win::shell_session::stop(device);
                     }
                     _ => {}
