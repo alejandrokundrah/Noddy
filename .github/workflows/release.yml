@@ -238,7 +238,7 @@ jobs:
       - uses: android-actions/setup-android@v4
         with:
           cmdline-tools-version: "16111833"
-          packages: "platforms;android-37.0 ndk;30.0.16248370 build-tools;37.0.0"
+          packages: "platforms;android-37.0 platforms;android-37.1 ndk;30.0.16248370 build-tools;37.0.0"
       - uses: gradle/actions/setup-gradle@v6
       - name: The signing key
         env:

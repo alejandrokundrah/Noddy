@@ -232,7 +232,7 @@ jobs:
         with:
           # Command-line tools 23.0: older versions don't list platform 37.0.
           cmdline-tools-version: "16111833"
-          packages: "platforms;android-37.0 ndk;30.0.16248370"
+          packages: "platforms;android-37.0 platforms;android-37.1 ndk;30.0.16248370"
       - uses: gradle/actions/setup-gradle@v6
       - name: Unit tests and debug build
         working-directory: android
