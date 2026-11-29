@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Run elevated, once, by virtual_display.rs: installs the Virtual Display Driver
 # (https://github.com/VirtualDrivers/Virtual-Display-Driver, MIT, signed by SignPath
 # Foundation, an IddCx driver), leaves its monitor switched off, and adds two scheduled
