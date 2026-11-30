@@ -883,7 +883,7 @@ mod imp {
             }
         }
 
-        fn next_encoder(&mut self, codec: &str, width: u32, height: u32, fps: u32, bitrate: u32) -> bool {
+        pub(crate) fn next_encoder(&mut self, codec: &str, width: u32, height: u32, fps: u32, bitrate: u32) -> bool {
             let candidates = std::mem::take(&mut self.alternatives);
             match try_video_encoders(candidates, |transform| {
                 Self::from_transform(codec, transform, width, height, fps, bitrate)
@@ -3366,6 +3366,14 @@ mod imp {
                     Err(e) => {
                         if stop.load(Ordering::Relaxed) {
                             break;
+                        }
+                        // Another encoder on this PC may work where this one fails
+                        // (the same fallback the screen share uses).
+                        #[cfg(any(windows, linux_ffmpeg_video))]
+                        if enc.next_encoder(&codec, dst_w, dst_h, fps, bitrate) {
+                            tracing::warn!(error = %e, codec, session = session_id, "extended display encoder failed; trying another");
+                            force_keyframe.store(true, Ordering::SeqCst);
+                            continue;
                         }
                         if codec == "h265" {
                             codec = "h264".into();

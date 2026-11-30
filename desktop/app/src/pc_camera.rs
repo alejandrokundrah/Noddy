@@ -234,9 +234,16 @@ fn run(
                 }
             }
             Err(e) => {
-                if !stop.load(Ordering::SeqCst) {
-                    fail(e);
+                if stop.load(Ordering::SeqCst) {
+                    break;
                 }
+                #[cfg(windows)]
+                if encoder.next_encoder(width, height, fps, bitrate) {
+                    tracing::warn!(%peer, error = %e, "the camera encoder failed; trying another");
+                    keyframe.store(true, Ordering::SeqCst);
+                    continue;
+                }
+                fail(e);
                 break;
             }
         }
@@ -266,6 +273,11 @@ impl Encoder {
         stop: &AtomicBool,
     ) -> Result<Vec<(bool, Vec<u8>)>, String> {
         self.0.encode(nv12, hns, dur_hns, stop).map_err(|e| e.to_string())
+    }
+
+    /// Switches to the next encoder this PC offers after one fails. False when none is left.
+    fn next_encoder(&mut self, width: u32, height: u32, fps: u32, bitrate: u32) -> bool {
+        self.0.next_encoder("h264", width, height, fps, bitrate)
     }
 
     fn request_keyframe(&self) -> bool {
